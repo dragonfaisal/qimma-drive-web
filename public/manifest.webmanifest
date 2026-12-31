@@ -1,0 +1,21 @@
+{
+  "name": "QimmaDrive — قيادة إب وبعدان",
+  "short_name": "QimmaDrive",
+  "description": "لعبة قيادة يمنية فورية على المتصفح — مسار شارع الثلاثين إب ← تقاطع المجد ← طلعة بعدان ← سوق الميدان",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1a1412",
+  "theme_color": "#261a14",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
