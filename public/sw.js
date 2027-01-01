@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v6';
-const ASSETS_CACHE = 'qimmadrive-assets-v6';
+const SHELL_CACHE = 'qimmadrive-shell-v6.5';
+const ASSETS_CACHE = 'qimmadrive-assets-v6.5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -13,13 +13,12 @@ self.addEventListener('install', (event) => {
           './icon.svg',
           './models/custom_vehicles/manifest.json',
           './audio/custom/manifest.json',
-          './audio/engine_idle.mp3',
-          './audio/engine_mid.mp3',
-          './audio/engine_high.mp3',
-          './audio/horn.mp3',
+          './audio/engines/petrol_idle.mp3',
+          './audio/engines/petrol_1950.mp3',
+          './audio/engines/petrol_2900.mp3',
+          './audio/events/horn_car.mp3',
           './audio/crash.mp3',
           './audio/brake.mp3',
-          './audio/rain.mp3',
         ])
       )
       .catch(() => {})

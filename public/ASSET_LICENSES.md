@@ -1,21 +1,29 @@
-# QimmaDrive Web (`v6-web — Sprint D`) — Asset Licenses & Attribution
+# QimmaDrive Web (`v6.5-web`) — Asset Licenses & Attribution
 
-All 3D assets, PBR textures, and real-recorded audio files in `QimmaDrive Web (v6-web)` are authentic, open-licensed assets (CC0 1.0 Public Domain / CC-BY 3.0 / GPL-2.0+ / GPL-3.0). **Zero** synthesized waveforms or Web Audio oscillator nodes are used anywhere in the project.
+All 3D assets, PBR textures, and real-recorded audio files in `QimmaDrive Web (v6.5-web)` are authentic, open-licensed assets (CC0 1.0 Public Domain / CC BY 3.0 / CC BY 4.0 / GPL). **Zero** synthesized waveforms or Web Audio oscillator nodes are used anywhere in the project.
 
 ---
 
-## 1. Real Recorded Multi-Layer Automotive Audio (`v6-web — Sprint D`, ZERO Synthesis)
+## 1. Multi-Profile Real Automotive & Ambience Audio (`v6.5-web` — `bazilinskyy/coupled-carla`)
 
-| File | Role | Source & Author | Direct Source URL | License |
-| --- | --- | --- | --- | --- |
-| `public/audio/engine_idle.mp3` | Genuine real car idle loop (`1.12s`, `44.1 kHz`, warm `219 Hz` centroid) | **Rigs of Rods** (`default_car_idle.wav`) | https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_car_idle.wav | **GPL-3.0** |
-| `public/audio/engine_mid.mp3` | Genuine real Toyota Corolla mid-RPM cruising loop (`1.91s`, `44.1 kHz`) | **Speed Dreams** (`corolla1400hi2.wav`) | https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/corolla1400hi2.wav | **GPL-2.0+** |
-| `public/audio/engine_high.mp3` | Genuine real high-RPM load & climb loop (`2.32s`, `44.1 kHz`) | **Speed Dreams** (`ford2c.wav`) | https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/ford2c.wav | **GPL-2.0+** |
-| `public/audio/horn.mp3` | Genuine microphone-recorded 2004 Ford Fiesta dual-tone car horn (`Rode NTG4+ & Zoom H5`, `1.05s`) | **Freesound `#732545`** (*Car horn (Ford Fiesta)*) by `Jokerman83` | https://freesound.org/s/732545/ | **CC0 1.0** |
-| `public/audio/crash.mp3` | Genuine short car impact thud (`0.81s`, `44.1 kHz`, `>= 0.75s` cooldown) | **Speed Dreams** (`crash2.wav`) | https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/crash2.wav | **GPL-2.0+** |
-| `public/audio/brake.mp3` | Soft real tire scrub (`0.68s`, `44.1 kHz`, strictly silent `< 65 km/h`) | **Rigs of Rods** (`default_screetch.wav`) | https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_screetch.wav | **GPL-3.0** |
-| `public/audio/rain.mp3` | Gentle real rainfall loop (`1.96s`, `44.1 kHz`, rain weather only) | **Speed Dreams** (`rain.wav`) | https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/rain.wav | **GPL-2.0+** |
-| `public/audio/custom/` | User drop-in custom audio override directory (`manifest.json`) | User-extensible slot | — | — |
+Source repository: https://github.com/bazilinskyy/coupled-carla (`coupledcarla/data/sounds/`, full original table preserved in `public/audio/CREDITS.md`). All Ogg Vorbis files transcoded cleanly to universal 128–192 kbps MP3 for Android Chrome + iOS Safari compatibility.
+
+| Local File | Role / Profile | Original Freesound Source & Author | License |
+| --- | --- | --- | --- |
+| `public/audio/engines/petrol_{idle,1950,2900}.mp3` | `shas_4x4` & `sedan_taxi` (3 RPM layers: 28.65 / 67.16 / 97.73 Hz) | Ford Ranger (2000) Petrol — Freesound `#779214` by `YannSauvin` | **CC0 1.0** |
+| `public/audio/engines/diesel_{idle,1600,2050,2500,3050}.mp3` | `diesel_heavy` (5 RPM layers: 28.67 / 52.63 / 65.70 / 79.22 / 102.28 Hz) | Renault Master 2.8 dTi Turbo Diesel — Freesound `#425837` & `#425838` by `Soundholder` | **CC BY 3.0** |
+| `public/audio/engines/motorbike_{idle,2700,3600,4600}.mp3` | `dabab_mini` (4 RPM layers: 22.47 / 45.25 / 59.98 / 76.92 Hz) | BMW F 800 GS Parallel Twin — Freesound `#641223` by `AlexanderChe` | **CC0 1.0** |
+| `public/audio/events/horn_car.mp3` | Shas / Jeeps / Sedans / Taxis / Dababs (5 one-shot slots) | Freesound `#349922`, `#423990`, `#434878`, `#571322`, `#734253` by `AmishRob, DeVern, MicktheMicGuy, maciejadach, yfjesse` | **CC0 1.0** |
+| `public/audio/events/horn_bus.mp3` | Farza HiAce / Voxy / H1 / Coaster / Ambulance | Freesound `#403980`, `#403981` by `arundasstp` | **CC BY 4.0** |
+| `public/audio/events/horn_truck.mp3` | Water Tankers / Dyna / Dump Truck (air horn) | Freesound `#174819` by `goose278` | **CC0 1.0** |
+| `public/audio/events/wiper.mp3` | Windshield wipers during Rain weather | Freesound `#200975` by `NHumphrey` | **CC0 1.0** |
+| `public/audio/ambience/rain_in_car.mp3` | Inside-cabin rainfall during Rain weather | Freesound `#849916` by `leocb` | **CC0 1.0** |
+| `public/audio/ambience/walla.mp3` | Soft city street life (Al-Thalathin / Al-Majd / Al-Maydan) | Freesound `#588217` by `klankbeeld` | **CC BY 4.0** |
+| `public/audio/ambience/leaves.mp3` | Highland wind in trees on Ba'dan climb | Freesound `#361216` by `klankbeeld` | **CC BY 4.0** |
+| `public/audio/ambience/crickets.mp3` | Gentle night crickets in Night weather | Freesound `#521129` by `C-V` | **CC0 1.0** |
+| `public/audio/crash.mp3` | Short soft impact thud (`>= 750ms` cooldown) | Speed Dreams (`crash2.wav`) | **GPL-2.0+** |
+| `public/audio/brake.mp3` | Soft tire scrub (strictly silent `< 65 km/h`) | Rigs of Rods (`default_screetch.wav`) | **GPL-3.0** |
+| `public/audio/custom/` | User drop-in custom audio override directory (`manifest.json`) | User-extensible slot | — |
 
 ---
 
@@ -26,23 +34,7 @@ All 3D assets, PBR textures, and real-recorded audio files in `QimmaDrive Web (v
 | `src/game/vehicleCatalog.ts` & `src/game/vehicleBuilder.ts` | 34 geometrically distinct sculpted Yemeni vehicles across 4 categories with clearcoat `MeshPhysicalMaterial`, `PMREMGenerator` + `RoomEnvironment` reflections, hollow cabins + physical glass, 3D 5-spoke wheels, split taillights, and Yemeni plates (`إب — خصوصي / أجرة / نقل`) | Original project procedural 3D architecture (`QimmaDrive Web`) | **CC0 1.0** |
 | `public/models/custom_vehicles/` | Optional drop-in custom static `.glb` override directory (`manifest.json`) | User-extensible slot | — |
 
-## 3. 3D Nature Models (`.glb` — Lush Green Ibb Highland Trees, ZERO Desert Palms)
+## 3. 3D Nature Models & PBR Textures
 
-| File | Role | Source & Author | License |
-| --- | --- | --- | --- |
-| `public/models/nature/mountain_tree.glb` | Ibb Highland Elm Tree (`elm-tree-68ool4zl6co`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
-| `public/models/nature/highland_oak.glb` | Ibb Highland Oak Tree (`oak-tree-0dtszfstwza`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
-| `public/models/nature/highland_sycamore.glb` | Ibb Highland Sycamore Tree (`sycamore-tree-2s3-h6xexyc`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
-
----
-
-## 4. PBR Textures (`WebP` 512px–1024px with Diffuse, NormalGL & Roughness)
-
-| Texture Set | Maps Included | Source | License |
-| --- | --- | --- | --- |
-| `asphalt_{albedo,normal,roughness}.webp` | 1024px Diffuse (Yemeni white edges & yellow dashed lane markings), Normal, Roughness | Poly Haven — `asphalt_02` | **CC0 1.0** |
-| `sidewalk_{albedo,normal}.webp` | 512px Diffuse, Normal | Poly Haven — `stone_wall` | **CC0 1.0** |
-| `retaining_{albedo,normal,roughness}.webp` | 1024px Diffuse, Normal, 512px Roughness (`-10m` road retaining walls & `-14m` building foundations) | Poly Haven — `rock_wall_08` | **CC0 1.0** |
-| `terrain_{albedo,normal,roughness}.webp` | 1024px Lush Green Ibb Highland Terraces + Habash Basalt Rock, Normal, Roughness | Poly Haven `aerial_grass_rock` & AmbientCG `Grass004` | **CC0 1.0** |
-| `facade_{stone,basalt,plaster,hospital}_*.webp` | 1024px Yemeni Qamariyah arched windows & shopfronts, Normal, Night Emissive | Poly Haven (`stone_wall`, `rock_wall_08`, `plastered_wall`) | **CC0 1.0** |
-| `contact_shadow.webp` | 256px RGBA soft grounded vehicle contact shadow | Original project asset | **CC0 1.0** |
+- **Highland Trees** (`mountain_tree.glb`, `highland_oak.glb`, `highland_sycamore.glb`): Google Poly via `harpreetsahota/grand-theft-gpu-assets` (**CC-BY 3.0**).
+- **PBR Textures** (`asphalt`, `sidewalk`, `retaining`, `terrain`, `facade_*` WebP 1K): Poly Haven & AmbientCG (**CC0 1.0**).

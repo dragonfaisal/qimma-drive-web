@@ -1,24 +1,49 @@
 /**
- * QimmaDrive Web v6 (Sprint D) — Authentic Multi-Layer Real-Recorded Audio Engine.
+ * QimmaDrive Web v6.5 — Multi-Profile Real Automotive Audio & Living Ambience Engine.
  *
- * STRICT RULES:
- * - ZERO oscillator synthesis (NO Web Audio oscillators, NO generated waveforms or noise!)
- * - 100% genuine real-recorded open-source automotive recordings (Rigs of Rods, Speed Dreams, Freesound CC0)
- * - 3-Layer Crossfaded RPM Engine (engine_idle + engine_mid + engine_high) with warm Cabin Low-Pass Filter
- * - Realistic 5-Speed Gear-Shift RPM Curve (smooth dip on D1->D2->D3->D4->D5 upshifts, narrow 0.88x..1.25x pitch)
- * - Vehicle-class timbre adaptation (deeper Shas/Tankers, lighter Dababs)
- * - DynamicsCompressorNode + Calm Master Gain (0.30) + 3-Bus Mixer (Engine / SFX / Weather)
- * - Crash thud with >= 0.75s cooldown, Brake strictly silent under 65 km/h, Custom override slot in public/audio/custom/
+ * Powered by open-licensed real-recorded multi-RPM libraries from bazilinskyy/coupled-carla (CC0 / CC BY):
+ * - 4 distinct vehicle engine profiles mapped across all 34 Yemeni vehicles:
+ *     1. shas_4x4     (Ford Ranger 2000 Petrol 3-layer RPM + warm +3.5dB @ 110Hz LowShelf + horn_car)
+ *     2. diesel_heavy (Renault Master 2.8 dTi Turbo Diesel 5-layer RPM + horn_truck / horn_bus)
+ *     3. sedan_taxi   (Petrol 3-layer RPM tuned brighter/smoother + horn_car)
+ *     4. dabab_mini   (4-layer compact high-revving engine with warm 3-cyl filter + light horn_car)
+ * - Lively cabin Low-Pass filter opening from 950Hz (idle) to 2650Hz (full throttle) — never muffled or gloomy!
+ * - True 5-speed Gear-Shift RPM curve (D1..D5) with smooth adjacent-layer cosine crossfade
+ * - 3 real horns (horn_car / horn_bus / horn_truck) + crash thud (>=750ms cooldown) + >=65km/h hard brake
+ * - Living Yemeni street & mountain ambience: walla (city), leaves (Ba'dan climb), crickets (night), rain_in_car + wiper (rain)
+ * - ZERO oscillator synthesis anywhere! Universal MP3 for Android Chrome + iOS Safari + Desktop!
  */
 
+import { VehicleHornType, VehicleSoundProfile } from './vehicleCatalog';
+
 export type AudioTrackKey =
-  | 'engine_idle'
-  | 'engine_mid'
-  | 'engine_high'
-  | 'horn'
+  // Petrol (3 layers)
+  | 'petrol_idle'
+  | 'petrol_1950'
+  | 'petrol_2900'
+  // Turbo Diesel (5 layers)
+  | 'diesel_idle'
+  | 'diesel_1600'
+  | 'diesel_2050'
+  | 'diesel_2500'
+  | 'diesel_3050'
+  // Mini / Dabab (4 layers)
+  | 'motorbike_idle'
+  | 'motorbike_2700'
+  | 'motorbike_3600'
+  | 'motorbike_4600'
+  // 3 Distinct Horns + Wiper + Crash + Brake
+  | 'horn_car'
+  | 'horn_bus'
+  | 'horn_truck'
+  | 'wiper'
   | 'crash'
   | 'brake'
-  | 'rain';
+  // Living World & Nature Ambience
+  | 'rain_in_car'
+  | 'walla'
+  | 'leaves'
+  | 'crickets';
 
 export interface AudioMixerSettings {
   engine: number; // 0..1
@@ -38,32 +63,133 @@ export interface AudioTrackStatus {
   isCustom: boolean;
 }
 
-interface EngineLayerNodes {
+interface LayerSpec {
+  key: AudioTrackKey;
+  baseRpm: number;
+}
+
+interface ProfileConfig {
+  id: VehicleSoundProfile;
+  labelAr: string;
+  layers: LayerSpec[];
+  minRpm: number;
+  maxRpm: number;
+  pitchMult: number;
+  lowShelfDb: number;
+  lowShelfHz: number;
+  cutoffIdleHz: number;
+  cutoffFullHz: number;
+  gainScale: number;
+}
+
+interface ActiveEngineLayer {
+  spec: LayerSpec;
   source: AudioBufferSourceNode;
   gain: GainNode;
 }
 
 const DEFAULT_AUDIO_URLS: Record<AudioTrackKey, string> = {
-  engine_idle: './audio/engine_idle.mp3',
-  engine_mid: './audio/engine_mid.mp3',
-  engine_high: './audio/engine_high.mp3',
-  horn: './audio/horn.mp3',
+  petrol_idle: './audio/engines/petrol_idle.mp3',
+  petrol_1950: './audio/engines/petrol_1950.mp3',
+  petrol_2900: './audio/engines/petrol_2900.mp3',
+  diesel_idle: './audio/engines/diesel_idle.mp3',
+  diesel_1600: './audio/engines/diesel_1600.mp3',
+  diesel_2050: './audio/engines/diesel_2050.mp3',
+  diesel_2500: './audio/engines/diesel_2500.mp3',
+  diesel_3050: './audio/engines/diesel_3050.mp3',
+  motorbike_idle: './audio/engines/motorbike_idle.mp3',
+  motorbike_2700: './audio/engines/motorbike_2700.mp3',
+  motorbike_3600: './audio/engines/motorbike_3600.mp3',
+  motorbike_4600: './audio/engines/motorbike_4600.mp3',
+  horn_car: './audio/events/horn_car.mp3',
+  horn_bus: './audio/events/horn_bus.mp3',
+  horn_truck: './audio/events/horn_truck.mp3',
+  wiper: './audio/events/wiper.mp3',
   crash: './audio/crash.mp3',
   brake: './audio/brake.mp3',
-  rain: './audio/rain.mp3',
+  rain_in_car: './audio/ambience/rain_in_car.mp3',
+  walla: './audio/ambience/walla.mp3',
+  leaves: './audio/ambience/leaves.mp3',
+  crickets: './audio/ambience/crickets.mp3',
 };
 
-const ALL_TRACK_KEYS: AudioTrackKey[] = [
-  'engine_idle',
-  'engine_mid',
-  'engine_high',
-  'horn',
-  'crash',
-  'brake',
-  'rain',
-];
+const ALL_TRACK_KEYS = Object.keys(DEFAULT_AUDIO_URLS) as AudioTrackKey[];
 
-const MIXER_STORAGE_KEY = 'qimmadrive_audio_mixer_v6';
+const ENGINE_PROFILES: Record<VehicleSoundProfile, ProfileConfig> = {
+  shas_4x4: {
+    id: 'shas_4x4',
+    labelAr: 'بنزين 4x4 شاص (3 طبقات + LowShelf دافئ)',
+    layers: [
+      { key: 'petrol_idle', baseRpm: 860 },
+      { key: 'petrol_1950', baseRpm: 1950 },
+      { key: 'petrol_2900', baseRpm: 2900 },
+    ],
+    minRpm: 850,
+    maxRpm: 3350,
+    pitchMult: 0.96,
+    lowShelfDb: 3.5,
+    lowShelfHz: 110,
+    cutoffIdleHz: 980,
+    cutoffFullHz: 2650,
+    gainScale: 0.95,
+  },
+  diesel_heavy: {
+    id: 'diesel_heavy',
+    labelAr: 'تيربو ديزل ثقيل (5 طبقات RPM)',
+    layers: [
+      { key: 'diesel_idle', baseRpm: 800 },
+      { key: 'diesel_1600', baseRpm: 1600 },
+      { key: 'diesel_2050', baseRpm: 2050 },
+      { key: 'diesel_2500', baseRpm: 2500 },
+      { key: 'diesel_3050', baseRpm: 3050 },
+    ],
+    minRpm: 780,
+    maxRpm: 3300,
+    pitchMult: 0.98,
+    lowShelfDb: 2.5,
+    lowShelfHz: 105,
+    cutoffIdleHz: 950,
+    cutoffFullHz: 2550,
+    gainScale: 0.92,
+  },
+  sedan_taxi: {
+    id: 'sedan_taxi',
+    labelAr: 'بنزين سيدان وتاكسي (3 طبقات ناعمة)',
+    layers: [
+      { key: 'petrol_idle', baseRpm: 860 },
+      { key: 'petrol_1950', baseRpm: 1950 },
+      { key: 'petrol_2900', baseRpm: 2900 },
+    ],
+    minRpm: 900,
+    maxRpm: 3500,
+    pitchMult: 1.09,
+    lowShelfDb: -1.0,
+    lowShelfHz: 110,
+    cutoffIdleHz: 1060,
+    cutoffFullHz: 2750,
+    gainScale: 0.85,
+  },
+  dabab_mini: {
+    id: 'dabab_mini',
+    labelAr: 'محرك دباب خفيف (4 طبقات 3 سلندر)',
+    layers: [
+      { key: 'motorbike_idle', baseRpm: 1250 },
+      { key: 'motorbike_2700', baseRpm: 2700 },
+      { key: 'motorbike_3600', baseRpm: 3600 },
+      { key: 'motorbike_4600', baseRpm: 4600 },
+    ],
+    minRpm: 1200,
+    maxRpm: 4850,
+    pitchMult: 0.96,
+    lowShelfDb: 0.5,
+    lowShelfHz: 130,
+    cutoffIdleHz: 880,
+    cutoffFullHz: 2250,
+    gainScale: 0.84,
+  },
+};
+
+const MIXER_STORAGE_KEY = 'qimmadrive_audio_mixer_v6_5';
 
 export class RealAudioEngine {
   private ctx: AudioContext | null = null;
@@ -72,51 +198,57 @@ export class RealAudioEngine {
   private engineBusGain: GainNode | null = null;
   private sfxBusGain: GainNode | null = null;
   private weatherBusGain: GainNode | null = null;
+
+  // Dynamic Engine EQ chain: active layers -> engineLowShelf -> cabinFilter -> engineBusGain
+  private engineLowShelf: BiquadFilterNode | null = null;
   private cabinFilter: BiquadFilterNode | null = null;
+  private activeLayers: ActiveEngineLayer[] = [];
 
   private rawBuffers = new Map<AudioTrackKey, ArrayBuffer>();
   private decodedBuffers = new Map<AudioTrackKey, AudioBuffer>();
   private trackStats = new Map<AudioTrackKey, AudioTrackStatus>();
   private fetchPromise: Promise<void>;
 
-  // 3-Layer Engine Nodes
-  private idleLayer: EngineLayerNodes | null = null;
-  private midLayer: EngineLayerNodes | null = null;
-  private highLayer: EngineLayerNodes | null = null;
-
-  // Looping SFX & Ambient
-  private brakeSource: AudioBufferSourceNode | null = null;
+  // Looping SFX & Living Ambience Nodes
   private brakeGain: GainNode | null = null;
-  private rainSource: AudioBufferSourceNode | null = null;
   private rainGain: GainNode | null = null;
+  private wiperGain: GainNode | null = null;
+  private wallaGain: GainNode | null = null;
+  private leavesGain: GainNode | null = null;
+  private cricketsGain: GainNode | null = null;
 
-  // Horn One-Shot / Hold Control
+  // Horn Control
   private hornSource: AudioBufferSourceNode | null = null;
   private hornGain: GainNode | null = null;
+  private hornToggleIdx = 0;
 
   private hornActive = false;
-  private rainWanted = false;
   private unlocked = false;
   private decodedReady = false;
 
+  // Current vehicle sound profile & horn type
+  activeProfile: VehicleSoundProfile = 'shas_4x4';
+  activeHorn: VehicleHornType = 'horn_car';
+  private mountedProfile: VehicleSoundProfile | null = null;
+
+  // Ambience state
+  private currentWeather: 'morning' | 'sunset' | 'night' | 'rain' = 'sunset';
+  private currentZone = 'city_start';
+
   // Gear-shift RPM smoothing & Crash cooldown
-  private smoothedRpm = 0.16;
+  private smoothedRpmNorm = 0.14;
   private lastGearIndex = 1;
   private shiftDipTimer = 0;
   private lastCrashAtMs = 0;
-  private readonly CRASH_COOLDOWN_MS = 750; // Strict >= 0.7s anti-spam cooldown!
+  private readonly CRASH_COOLDOWN_MS = 750;
 
-  // Vehicle class tonal character (subtle, natural)
-  private vehiclePitchBias = 0.94; // Default Shas 79: slightly deeper, calmer tone
-  private vehicleCutoffBias = -90;
-
-  // Calm, comfortable default Master Gain (0.30) preventing mobile speaker clipping
-  private readonly MASTER_VOLUME = 0.30;
+  // Balanced Master Gain (0.34 through DynamicsCompressor — lively & clear without clipping!)
+  private readonly MASTER_VOLUME = 0.34;
 
   mixer: AudioMixerSettings = {
-    engine: 0.78,
-    sfx: 0.82,
-    weather: 0.75,
+    engine: 0.80,
+    sfx: 0.84,
+    weather: 0.78,
     muted: false,
   };
 
@@ -151,10 +283,6 @@ export class RealAudioEngine {
     }
   }
 
-  /**
-   * Prefetches optional custom overrides from public/audio/custom/manifest.json,
-   * then fetches all 7 genuine recorded audio tracks cleanly!
-   */
   private async prefetchAllAudioFiles(): Promise<void> {
     const customMap = new Map<AudioTrackKey, string>();
     try {
@@ -192,7 +320,6 @@ export class RealAudioEngine {
         try {
           let resp = await fetch(url);
           if (!resp.ok && customUrl) {
-            // Fallback to built-in track if custom file missing
             resp = await fetch(DEFAULT_AUDIO_URLS[key]);
             status.url = DEFAULT_AUDIO_URLS[key];
             status.isCustom = false;
@@ -217,17 +344,32 @@ export class RealAudioEngine {
   }
 
   getAudioAudit(): {
+    version: string;
+    activeProfile: VehicleSoundProfile;
+    activeProfileLabelAr: string;
+    activeHorn: VehicleHornType;
+    activeEngineLayerKeys: AudioTrackKey[];
     masterDefaultGain: number;
     mixer: AudioMixerSettings;
     crashCooldownMs: number;
     brakeThresholdKmh: number;
+    currentZone: string;
+    currentWeather: string;
     tracks: AudioTrackStatus[];
   } {
+    const prof = ENGINE_PROFILES[this.activeProfile];
     return {
+      version: 'v6.5-web',
+      activeProfile: this.activeProfile,
+      activeProfileLabelAr: prof.labelAr,
+      activeHorn: this.activeHorn,
+      activeEngineLayerKeys: prof.layers.map((l) => l.key),
       masterDefaultGain: this.MASTER_VOLUME,
       mixer: { ...this.mixer },
       crashCooldownMs: this.CRASH_COOLDOWN_MS,
       brakeThresholdKmh: 65,
+      currentZone: this.currentZone,
+      currentWeather: this.currentWeather,
       tracks: ALL_TRACK_KEYS.map(
         (k) =>
           this.trackStats.get(k) ?? {
@@ -244,20 +386,14 @@ export class RealAudioEngine {
     };
   }
 
-  /** Adapts subtle pitch/warmth naturally to vehicle weight & category (Shas/Tanker deeper, Dabab lighter) */
-  setVehicleProfile(category: number, massKg: number): void {
-    if (category === 4 || massKg >= 2800) {
-      this.vehiclePitchBias = 0.89; // Heavy Water Tankers / Trucks / Coaster: deep calm diesel tone
-      this.vehicleCutoffBias = -140;
-    } else if (massKg >= 1950) {
-      this.vehiclePitchBias = 0.94; // Shas / Land Cruiser / HiAce: warm sturdy tone
-      this.vehicleCutoffBias = -85;
-    } else if (massKg <= 1150) {
-      this.vehiclePitchBias = 1.05; // Dabab / Yaris / Accent: lighter compact tone
-      this.vehicleCutoffBias = 70;
-    } else {
-      this.vehiclePitchBias = 1.0; // Sedans / Hilux: balanced tone
-      this.vehicleCutoffBias = 0;
+  /**
+   * Immediately switches the active engine layer stack, LowShelf EQ & horn type when changing vehicles in Garage!
+   */
+  setVehicleAudio(profile: VehicleSoundProfile, horn: VehicleHornType): void {
+    this.activeProfile = ENGINE_PROFILES[profile] ? profile : 'shas_4x4';
+    this.activeHorn = horn;
+    if (this.decodedReady && this.ctx) {
+      this.mountEngineProfile(this.activeProfile);
     }
   }
 
@@ -277,21 +413,21 @@ export class RealAudioEngine {
     this.ctx = new AudioCtx();
     this.unlocked = true;
 
-    // 1. DynamicsCompressorNode Limiter (prevents any distortion/clipping on mobile speakers!)
+    // 1. DynamicsCompressorNode Limiter (prevents clipping on mobile speakers)
     this.limiter = this.ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -20;
-    this.limiter.knee.value = 24;
-    this.limiter.ratio.value = 10;
+    this.limiter.threshold.value = -18;
+    this.limiter.knee.value = 22;
+    this.limiter.ratio.value = 9;
     this.limiter.attack.value = 0.005;
     this.limiter.release.value = 0.16;
     this.limiter.connect(this.ctx.destination);
 
-    // 2. Calm Master Gain (0.30 default)
+    // 2. Comfortable Master Gain
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.mixer.muted ? 0 : this.MASTER_VOLUME;
     this.masterGain.connect(this.limiter);
 
-    // 3. Three Independent Mixer Buses (Engine / SFX / Weather)
+    // 3. Three Independent Mixer Buses (Engine / SFX / Weather & Nature)
     this.engineBusGain = this.ctx.createGain();
     this.engineBusGain.gain.value = this.mixer.engine;
     this.engineBusGain.connect(this.masterGain);
@@ -304,17 +440,24 @@ export class RealAudioEngine {
     this.weatherBusGain.gain.value = this.mixer.weather;
     this.weatherBusGain.connect(this.masterGain);
 
-    // 4. Warm Interior Cabin Low-Pass Filter for Engine Layers (removes harsh buzz, simulates cabin acoustics!)
+    // 4. Lively Engine Tone Chain: LowShelf (warm 4x4/diesel depth) -> Open Cabin Low-Pass (950..2650 Hz!)
+    this.engineLowShelf = this.ctx.createBiquadFilter();
+    this.engineLowShelf.type = 'lowshelf';
+    this.engineLowShelf.frequency.value = 110;
+    this.engineLowShelf.gain.value = 3.5;
+
     this.cabinFilter = this.ctx.createBiquadFilter();
     this.cabinFilter.type = 'lowpass';
-    this.cabinFilter.frequency.value = 460;
+    this.cabinFilter.frequency.value = 980;
     this.cabinFilter.Q.value = 0.55;
+
+    this.engineLowShelf.connect(this.cabinFilter);
     this.cabinFilter.connect(this.engineBusGain);
 
-    this.decodeAndStartLoops();
+    this.decodeAndStartAll();
   }
 
-  private createGaplessLoop(buf: AudioBuffer, initialGain: number, dest: AudioNode): EngineLayerNodes {
+  private createGaplessLoop(buf: AudioBuffer, initialGain: number, dest: AudioNode): { source: AudioBufferSourceNode; gain: GainNode } {
     const ctx = this.ctx!;
     const gain = ctx.createGain();
     gain.gain.value = initialGain;
@@ -323,76 +466,123 @@ export class RealAudioEngine {
     const source = ctx.createBufferSource();
     source.buffer = buf;
     source.loop = true;
-    // Trim MP3 26ms encoder frame padding cleanly for 100% click-free seamless looping!
+    // Skip MP3 ~26ms frame padding so loops are 100% seamless & click-free!
     const pad = Math.min(0.045, buf.duration * 0.08);
     source.loopStart = pad;
     source.loopEnd = Math.max(pad + 0.15, buf.duration - pad);
-    source.playbackRate.value = 0.94;
+    source.playbackRate.value = 1.0;
     source.connect(gain);
     source.start(0, pad);
 
     return { source, gain };
   }
 
-  private async decodeAndStartLoops(): Promise<void> {
-    await this.fetchPromise;
-    if (!this.ctx || !this.cabinFilter || !this.sfxBusGain || !this.weatherBusGain) return;
-
-    for (const [key, raw] of this.rawBuffers.entries()) {
+  private stopMountedEngineLayers(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const layer of this.activeLayers) {
       try {
-        const decoded = await this.ctx.decodeAudioData(raw.slice(0));
-        this.decodedBuffers.set(key, decoded);
-        const st = this.trackStats.get(key);
-        if (st) {
-          st.durationSec = Number(decoded.duration.toFixed(3));
-          st.sampleRate = decoded.sampleRate;
-        }
+        layer.gain.gain.setTargetAtTime(0.0001, now, 0.03);
+        layer.source.stop(now + 0.08);
       } catch {
-        // Ignore decode failure on restricted headless audio devices
+        // ignore
       }
     }
+    this.activeLayers = [];
+    this.mountedProfile = null;
+  }
+
+  private mountEngineProfile(profileId: VehicleSoundProfile): void {
+    if (!this.ctx || !this.engineLowShelf || !this.cabinFilter) return;
+    if (this.mountedProfile === profileId && this.activeLayers.length > 0) return;
+
+    this.stopMountedEngineLayers();
+    const cfg = ENGINE_PROFILES[profileId];
+    const now = this.ctx.currentTime;
+
+    this.engineLowShelf.frequency.setTargetAtTime(cfg.lowShelfHz, now, 0.05);
+    this.engineLowShelf.gain.setTargetAtTime(cfg.lowShelfDb, now, 0.05);
+    this.cabinFilter.frequency.setTargetAtTime(cfg.cutoffIdleHz, now, 0.06);
+
+    for (let i = 0; i < cfg.layers.length; i++) {
+      const spec = cfg.layers[i];
+      const buf = this.decodedBuffers.get(spec.key);
+      if (!buf) continue;
+      const initGain = i === 0 ? 0.24 * cfg.gainScale : 0.0001;
+      const node = this.createGaplessLoop(buf, initGain, this.engineLowShelf);
+      this.activeLayers.push({ spec, source: node.source, gain: node.gain });
+    }
+    this.mountedProfile = profileId;
+  }
+
+  private async decodeAndStartAll(): Promise<void> {
+    await this.fetchPromise;
+    if (!this.ctx || !this.sfxBusGain || !this.weatherBusGain) return;
+
+    await Promise.all(
+      [...this.rawBuffers.entries()].map(async ([key, raw]) => {
+        try {
+          const decoded = await this.ctx!.decodeAudioData(raw.slice(0));
+          this.decodedBuffers.set(key, decoded);
+          const st = this.trackStats.get(key);
+          if (st) {
+            st.durationSec = Number(decoded.duration.toFixed(3));
+            st.sampleRate = decoded.sampleRate;
+          }
+        } catch {
+          // Ignore decode failure on restricted headless devices
+        }
+      })
+    );
     this.decodedReady = true;
 
-    // Start 3-Layer Multi-RPM Real Engine Stack (Idle + Mid + High -> Warm Cabin Low-Pass)
-    const idleBuf = this.decodedBuffers.get('engine_idle');
-    const midBuf = this.decodedBuffers.get('engine_mid');
-    const highBuf = this.decodedBuffers.get('engine_high');
+    // 1. Mount current vehicle's multi-layer RPM engine profile!
+    this.mountEngineProfile(this.activeProfile);
 
-    if (idleBuf) this.idleLayer = this.createGaplessLoop(idleBuf, 0.22, this.cabinFilter);
-    if (midBuf) this.midLayer = this.createGaplessLoop(midBuf, 0.0001, this.cabinFilter);
-    if (highBuf) this.highLayer = this.createGaplessLoop(highBuf, 0.0001, this.cabinFilter);
-
-    // Soft Real Tire Scrub Brake Loop (strictly silent under 65 km/h!)
+    // 2. Soft Real Tire Scrub Brake Loop (strictly silent under 65 km/h!)
     const brkBuf = this.decodedBuffers.get('brake');
     if (brkBuf) {
       const brkFilter = this.ctx.createBiquadFilter();
       brkFilter.type = 'lowpass';
-      brkFilter.frequency.value = 680;
-      brkFilter.Q.value = 0.5;
+      brkFilter.frequency.value = 720;
       brkFilter.connect(this.sfxBusGain);
-
-      const brkNode = this.createGaplessLoop(brkBuf, 0.0001, brkFilter);
-      this.brakeSource = brkNode.source;
-      this.brakeGain = brkNode.gain;
+      this.brakeGain = this.createGaplessLoop(brkBuf, 0.0001, brkFilter).gain;
     }
 
-    // Soft Real Rainfall Loop (strictly active ONLY in Rain weather!)
-    const rainBuf = this.decodedBuffers.get('rain');
+    // 3. Living World & Nature Ambience Loops (all seamlessly crossfaded by zone & weather!)
+    const rainBuf = this.decodedBuffers.get('rain_in_car');
     if (rainBuf) {
-      const rainFilter = this.ctx.createBiquadFilter();
-      rainFilter.type = 'lowpass';
-      rainFilter.frequency.value = 1850;
-      rainFilter.Q.value = 0.45;
-      rainFilter.connect(this.weatherBusGain);
-
-      const rainNode = this.createGaplessLoop(rainBuf, this.rainWanted ? 0.20 : 0.0001, rainFilter);
-      this.rainSource = rainNode.source;
-      this.rainGain = rainNode.gain;
+      this.rainGain = this.createGaplessLoop(rainBuf, 0.0001, this.weatherBusGain).gain;
     }
+    const wiperBuf = this.decodedBuffers.get('wiper');
+    if (wiperBuf) {
+      const wiperFilter = this.ctx.createBiquadFilter();
+      wiperFilter.type = 'lowpass';
+      wiperFilter.frequency.value = 1450;
+      wiperFilter.connect(this.weatherBusGain);
+      this.wiperGain = this.createGaplessLoop(wiperBuf, 0.0001, wiperFilter).gain;
+    }
+    const wallaBuf = this.decodedBuffers.get('walla');
+    if (wallaBuf) {
+      const wallaFilter = this.ctx.createBiquadFilter();
+      wallaFilter.type = 'lowpass';
+      wallaFilter.frequency.value = 1650;
+      wallaFilter.connect(this.weatherBusGain);
+      this.wallaGain = this.createGaplessLoop(wallaBuf, 0.0001, wallaFilter).gain;
+    }
+    const leavesBuf = this.decodedBuffers.get('leaves');
+    if (leavesBuf) {
+      this.leavesGain = this.createGaplessLoop(leavesBuf, 0.0001, this.weatherBusGain).gain;
+    }
+    const cricketsBuf = this.decodedBuffers.get('crickets');
+    if (cricketsBuf) {
+      this.cricketsGain = this.createGaplessLoop(cricketsBuf, 0.0001, this.weatherBusGain).gain;
+    }
+
+    this.applyAmbienceTargets();
   }
 
   // =========================================================================
-  // MIXER CONTROLS (Engine / SFX / Weather / Mute All)
+  // MIXER CONTROLS (Engine / SFX / Weather & Nature / Mute All)
   // =========================================================================
   setChannelVolume(channel: 'engine' | 'sfx' | 'weather', value: number): void {
     const v = Math.max(0, Math.min(1, value));
@@ -423,84 +613,134 @@ export class RealAudioEngine {
   }
 
   // =========================================================================
-  // MULTI-LAYER 3-TRACK RPM CROSSFADE + REAL 5-SPEED GEAR-SHIFT CURVE
+  // MULTI-LAYER ADJACENT RPM CROSSFADE + 5-SPEED GEAR SHIFT + LIVELY CABIN FILTER
   // =========================================================================
   updateEngine(rpmNorm: number, throttle: number, speedKmh: number, gearLabel = 'D1'): void {
-    if (!this.ctx || !this.cabinFilter || !this.decodedReady) return;
+    if (!this.ctx || !this.cabinFilter || !this.decodedReady || this.activeLayers.length === 0) return;
     const now = this.ctx.currentTime;
+    const cfg = ENGINE_PROFILES[this.activeProfile];
 
-    // Detect upshift (D1->D2->D3->D4->D5) to trigger realistic gentle RPM drop on gear shift!
+    // Enjoyable natural RPM dip when upshifting D1 -> D2 -> D3 -> D4 -> D5!
     const gearNum = gearLabel.startsWith('D') ? Number(gearLabel.slice(1)) || 1 : 1;
     if (gearNum > this.lastGearIndex && speedKmh > 18) {
-      this.shiftDipTimer = 0.24; // brief 240ms smooth RPM drop on upshift
+      this.shiftDipTimer = 0.26;
     }
     this.lastGearIndex = gearNum;
     if (this.shiftDipTimer > 0) {
       this.shiftDipTimer = Math.max(0, this.shiftDipTimer - 0.016);
     }
 
-    // Target in-gear RPM (dips naturally during gear shift instead of continuous rising whine!)
-    const rawRpm = Math.max(0.10, Math.min(1.0, rpmNorm));
-    const shiftFactor = this.shiftDipTimer > 0 ? 0.72 : 1.0;
-    const targetRpm = Math.max(0.10, rawRpm * shiftFactor);
-    const lerpRate = targetRpm < this.smoothedRpm ? 0.09 : 0.14;
-    this.smoothedRpm += (targetRpm - this.smoothedRpm) * lerpRate;
+    const rawRpmNorm = Math.max(0.08, Math.min(1.0, rpmNorm));
+    const shiftFactor = this.shiftDipTimer > 0 ? 0.68 : 1.0;
+    const targetNorm = Math.max(0.08, rawRpmNorm * shiftFactor);
+    const lerpSpeed = targetNorm < this.smoothedRpmNorm ? 0.11 : 0.16;
+    this.smoothedRpmNorm += (targetNorm - this.smoothedRpmNorm) * lerpSpeed;
 
-    const kmh = Math.max(0, speedKmh);
-    const rpm = this.smoothedRpm;
+    // Map normalized RPM (0.08..1.0) onto the vehicle profile's actual engine RPM band!
+    const rpm = cfg.minRpm + ((this.smoothedRpmNorm - 0.08) / 0.92) * (cfg.maxRpm - cfg.minRpm);
+    const layers = this.activeLayers;
+    const count = layers.length;
 
-    // Smooth 3-Layer Crossfade Weights based on speed & load:
-    //   Idle: 0..28 km/h (fades smoothly out by 42 km/h)
-    //   Mid:  14..85 km/h (peaks naturally in 25..75 km/h cruising zone)
-    //   High: 60+ km/h or heavy throttle climb (peaks above 75 km/h)
-    const wIdle = Math.max(0, Math.min(1, 1 - (kmh - 8) / 34));
-    const midIn = Math.max(0, Math.min(1, (kmh - 6) / 22));
-    const midOut = Math.max(0, Math.min(1, 1 - (kmh - 72) / 36));
-    const wMid = midIn * midOut;
-    const wHighSpeed = Math.max(0, Math.min(1, (kmh - 58) / 32));
-    const wHighLoad = throttle > 0.7 && kmh > 38 ? 0.28 : 0;
-    const wHigh = Math.min(1, Math.max(wHighSpeed, wHighLoad));
-
-    // Equal-power normalization so total volume stays silky steady across transitions!
-    const norm = Math.sqrt(wIdle * wIdle + wMid * wMid + wHigh * wHigh) || 1;
-    const baseLevel = 0.20 + throttle * 0.13 + Math.min(0.08, (kmh / 130) * 0.08);
-
-    // Strictly bounded natural pitch range per layer: 0.88x .. 1.25x!
-    const clampPitch = (v: number) => Math.max(0.88, Math.min(1.25, v * this.vehiclePitchBias));
-
-    if (this.idleLayer) {
-      const idleGain = Math.max(0.0001, (wIdle / norm) * baseLevel * 0.85);
-      const idleRate = clampPitch(0.90 + rpm * 0.22 + throttle * 0.05);
-      this.idleLayer.gain.gain.setTargetAtTime(idleGain, now, 0.12);
-      this.idleLayer.source.playbackRate.setTargetAtTime(idleRate, now, 0.12);
+    // Find bracketing adjacent RPM layers [loIdx, hiIdx] for seamless cosine equal-power crossfade
+    let loIdx = 0;
+    let hiIdx = Math.min(1, count - 1);
+    for (let i = 0; i < count - 1; i++) {
+      if (rpm >= layers[i].spec.baseRpm) {
+        loIdx = i;
+        hiIdx = i + 1;
+      }
     }
 
-    if (this.midLayer) {
-      const midGain = Math.max(0.0001, (wMid / norm) * baseLevel * 0.92);
-      const midRate = clampPitch(0.90 + rpm * 0.30);
-      this.midLayer.gain.gain.setTargetAtTime(midGain, now, 0.12);
-      this.midLayer.source.playbackRate.setTargetAtTime(midRate, now, 0.12);
+    const loRpm = layers[loIdx].spec.baseRpm;
+    const hiRpm = layers[hiIdx].spec.baseRpm;
+    const t = hiIdx === loIdx ? 0 : Math.max(0, Math.min(1, (rpm - loRpm) / Math.max(100, hiRpm - loRpm)));
+    const wLo = Math.cos(t * Math.PI * 0.5);
+    const wHi = Math.sin(t * Math.PI * 0.5);
+
+    // Lively volume response on throttle & speed (clear & present, never gloomy or overwhelming)
+    const speedNorm = Math.min(1, speedKmh / 120);
+    const masterLayerLevel = (0.24 + throttle * 0.18 + speedNorm * 0.09) * cfg.gainScale;
+
+    for (let i = 0; i < count; i++) {
+      const layer = layers[i];
+      let weight = 0;
+      if (i === loIdx && i === hiIdx) weight = 1;
+      else if (i === loIdx) weight = wLo;
+      else if (i === hiIdx) weight = wHi;
+
+      const targetGain = Math.max(0.0001, weight * masterLayerLevel);
+      // Harmonically matched playbackRate clamped cleanly to prevent unnatural artifacts!
+      const rawRate = (rpm / layer.spec.baseRpm) * cfg.pitchMult;
+      const clampedRate = Math.max(0.80, Math.min(1.30, rawRate));
+
+      layer.gain.gain.setTargetAtTime(targetGain, now, 0.09);
+      layer.source.playbackRate.setTargetAtTime(clampedRate, now, 0.09);
     }
 
-    if (this.highLayer) {
-      const highGain = Math.max(0.0001, (wHigh / norm) * baseLevel * 0.95);
-      const highRate = clampPitch(0.92 + rpm * 0.32);
-      this.highLayer.gain.gain.setTargetAtTime(highGain, now, 0.14);
-      this.highLayer.source.playbackRate.setTargetAtTime(highRate, now, 0.14);
-    }
-
-    // Warm interior cabin Low-Pass Filter opens gently with throttle & speed (zero harsh high buzz!)
-    const cutoff = Math.max(
-      340,
-      Math.min(1250, 440 + throttle * 320 + Math.min(1, kmh / 120) * 340 + this.vehicleCutoffBias)
-    );
-    this.cabinFilter.frequency.setTargetAtTime(cutoff, now, 0.14);
+    // Lively open cabin Low-Pass Filter: 950Hz at idle -> up to 2650Hz under full throttle!
+    const energy = Math.min(1, throttle * 0.72 + speedNorm * 0.38);
+    const cutoff = cfg.cutoffIdleHz + energy * (cfg.cutoffFullHz - cfg.cutoffIdleHz);
+    this.cabinFilter.frequency.setTargetAtTime(cutoff, now, 0.10);
   }
 
-  /**
-   * STRICT RULE: Completely silent below 65 km/h!
-   * Very gentle real tire scrub ONLY on hard sudden braking >= 65 km/h.
-   */
+  // =========================================================================
+  // LIVING YEMENI STREET, MOUNTAIN, NIGHT & RAIN AMBIENCE
+  // =========================================================================
+  setWeather(weatherId: 'morning' | 'sunset' | 'night' | 'rain'): void {
+    this.currentWeather = weatherId;
+    this.applyAmbienceTargets();
+  }
+
+  setRain(active: boolean): void {
+    if (active) this.currentWeather = 'rain';
+    else if (this.currentWeather === 'rain') this.currentWeather = 'sunset';
+    this.applyAmbienceTargets();
+  }
+
+  updateZoneAmbience(zone: string): void {
+    if (zone === this.currentZone) return;
+    this.currentZone = zone;
+    this.applyAmbienceTargets();
+  }
+
+  private applyAmbienceTargets(): void {
+    if (!this.ctx || !this.decodedReady) return;
+    const now = this.ctx.currentTime;
+    const isRain = this.currentWeather === 'rain';
+    const isNight = this.currentWeather === 'night';
+    const isMountain = this.currentZone === 'badan_ascent' || this.currentZone === 'taj_ibb';
+    const isCity = !isMountain;
+
+    // 1. Inside-car rain + gentle windshield wipers ONLY in Rain weather!
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(isRain ? 0.30 : 0.0001, now, 0.45);
+    }
+    if (this.wiperGain) {
+      this.wiperGain.gain.setTargetAtTime(isRain ? 0.13 : 0.0001, now, 0.45);
+    }
+
+    // 2. Soft low city street life (walla) in Al-Thalathin, Al-Majd & Al-Maydan (quieter at night/rain)
+    if (this.wallaGain) {
+      const targetWalla = isCity && !isRain ? (isNight ? 0.045 : 0.13) : 0.0001;
+      this.wallaGain.gain.setTargetAtTime(targetWalla, now, 0.8);
+    }
+
+    // 3. Soft mountain breeze & highland trees (leaves) on Ba'dan climb & Taj Ibb!
+    if (this.leavesGain) {
+      const targetLeaves = isMountain && !isRain ? 0.17 : 0.0001;
+      this.leavesGain.gain.setTargetAtTime(targetLeaves, now, 0.8);
+    }
+
+    // 4. Calm night crickets ONLY during Night weather!
+    if (this.cricketsGain) {
+      const targetCrickets = isNight ? (isMountain ? 0.14 : 0.09) : 0.0001;
+      this.cricketsGain.gain.setTargetAtTime(targetCrickets, now, 0.8);
+    }
+  }
+
+  // =========================================================================
+  // QUIET AUTHENTIC SFX: 3 HORNS, CRASH THUD (>=0.75s COOLDOWN), >=65km/h BRAKE
+  // =========================================================================
   updateBrake(intensity: number, speedKmh: number): void {
     if (!this.ctx || !this.brakeGain) return;
     const active = speedKmh >= 65 && intensity > 0.5 ? intensity : 0;
@@ -508,9 +748,6 @@ export class RealAudioEngine {
     this.brakeGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
   }
 
-  /**
-   * Genuine short dull crash thud with strict >= 0.75s cooldown so wall grazing NEVER spams!
-   */
   playCrash(impactSpeedKmh: number): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const nowMs = performance.now();
@@ -524,7 +761,7 @@ export class RealAudioEngine {
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 920; // Warm muffled cabin thud, never harsh metal screech
+    filter.frequency.value = 980;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
@@ -541,16 +778,9 @@ export class RealAudioEngine {
     src.stop(now + Math.min(0.62, crashBuf.duration));
   }
 
-  /** Soft real rainfall ONLY active when Rain weather is selected! */
-  setRain(active: boolean): void {
-    this.rainWanted = active;
-    if (!this.ctx || !this.rainGain) return;
-    this.rainGain.gain.setTargetAtTime(active ? 0.20 : 0.0001, this.ctx.currentTime, 0.35);
-  }
-
   /**
-   * Genuine warm dual-tone car horn (Freesound CC0 #732545).
-   * Plays ONLY while button is pressed and stops cleanly on release with ZERO lingering echo!
+   * Plays the vehicle's authentic horn (horn_car slot / horn_bus slot / horn_truck air horn).
+   * Stops immediately on finger release with ZERO lingering echo!
    */
   setHorn(active: boolean): void {
     if (active === this.hornActive) return;
@@ -558,21 +788,55 @@ export class RealAudioEngine {
     if (!this.ctx || !this.sfxBusGain) return;
 
     if (active) {
-      const hornBuf = this.decodedBuffers.get('horn');
+      const hornBuf = this.decodedBuffers.get(this.activeHorn);
       if (!hornBuf) return;
       this.stopHornNode();
+
+      // Exact clean slot slice from coupled-carla multi-shot horn files (see SOURCES.md!)
+      let offsetSec = 0.03;
+      let durSec = Math.min(0.70, hornBuf.duration - 0.04);
+      let hornVol = 0.42;
+
+      if (this.activeHorn === 'horn_car') {
+        // 5 one-shots at 0.9s slots: Shas uses warm slot 0, Sedan alternates slots 1/4, Dabab uses lively slot 3!
+        if (this.activeProfile === 'shas_4x4') {
+          offsetSec = 0.04;
+          durSec = 0.56;
+        } else if (this.activeProfile === 'dabab_mini') {
+          offsetSec = 2.74;
+          durSec = 0.62;
+          hornVol = 0.36;
+        } else {
+          const slots = [0.94, 3.64];
+          offsetSec = slots[this.hornToggleIdx % slots.length];
+          this.hornToggleIdx++;
+          durSec = 0.54;
+        }
+      } else if (this.activeHorn === 'horn_bus') {
+        // 2 one-shots at 3.0s slots: play clean short bus horn in slot 0!
+        offsetSec = 0.04;
+        durSec = 1.24;
+        hornVol = 0.44;
+      } else if (this.activeHorn === 'horn_truck') {
+        // Single real loud air horn in 0.7s slot!
+        offsetSec = 0.03;
+        durSec = Math.min(0.64, hornBuf.duration - 0.04);
+        hornVol = 0.48;
+      }
 
       const now = this.ctx.currentTime;
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.36, now + 0.02);
+      gain.gain.linearRampToValueAtTime(hornVol, now + 0.02);
+      gain.gain.setValueAtTime(hornVol, now + Math.max(0.05, durSec - 0.06));
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + durSec);
 
       const src = this.ctx.createBufferSource();
       src.buffer = hornBuf;
       src.loop = false;
       src.connect(gain);
       gain.connect(this.sfxBusGain);
-      src.start(now);
+      src.start(now, offsetSec, durSec);
       src.onended = () => {
         if (this.hornSource === src) {
           this.hornSource = null;
@@ -597,14 +861,14 @@ export class RealAudioEngine {
         const now = this.ctx.currentTime;
         oldGain.gain.cancelScheduledValues(now);
         oldGain.gain.setValueAtTime(Math.max(0.001, oldGain.gain.value), now);
-        oldGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+        oldGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.04);
       } catch {
         // ignore
       }
     }
     if (oldSrc && this.ctx) {
       try {
-        oldSrc.stop(this.ctx.currentTime + 0.055);
+        oldSrc.stop(this.ctx.currentTime + 0.05);
       } catch {
         // already ended
       }

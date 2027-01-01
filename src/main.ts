@@ -212,7 +212,7 @@ let activeGarageCat: 'all' | VehicleCategory = 'all';
 
 function selectPlayerVehicle(kind: VehicleKind): void {
   player.setVehicle(kind, scene);
-  audio.setVehicleProfile(player.vehicle.spec.category, player.vehicle.spec.physics.massKg);
+  audio.setVehicleAudio(player.vehicle.spec.soundProfile, player.vehicle.spec.hornType);
   try {
     localStorage.setItem('qimmadrive_vehicle', kind);
   } catch {
@@ -302,7 +302,7 @@ const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
-  audio.setRain(id === 'rain');
+  audio.setWeather(id);
   // Adjust PBR environment intensity gently per time of day so night looks properly dark & headlights pop!
   scene.environmentIntensity = id === 'night' ? 0.16 : id === 'rain' ? 0.38 : id === 'morning' ? 0.62 : 0.50;
 };
@@ -331,7 +331,7 @@ player.onRefuelToast = (msg) => {
 player.onImpact = (kmh) => {
   audio.playCrash(kmh);
 };
-audio.setVehicleProfile(player.vehicle.spec.category, player.vehicle.spec.physics.massKg);
+audio.setVehicleAudio(player.vehicle.spec.soundProfile, player.vehicle.spec.hornType);
 
 // =========================================================================
 // AUDIO MIXER MODAL (Engine / SFX / Weather / Mute All)
@@ -414,7 +414,7 @@ const doToggleMute = () => {
 const doCycleWeather = () => {
   audio.unlock();
   btnWeather.textContent = weather.cycle(world, player);
-  audio.setRain(weather.current === 'rain');
+  audio.setWeather(weather.current);
   scene.environmentIntensity =
     weather.current === 'night' ? 0.16 : weather.current === 'rain' ? 0.38 : weather.current === 'morning' ? 0.62 : 0.50;
 };
@@ -847,6 +847,7 @@ function animate(now: number): void {
   if (hudAccum >= 0.08) {
     hudAccum = 0;
     const sample = player.lastProjection.sample;
+    audio.updateZoneAmbience(sample.zone);
     zoneNameEl.textContent = corridor.getZoneLabelAr(sample.zone);
     metaElevEl.textContent = `${Math.round(corridor.originElevM + player.pos.y)} م`;
     metaFuelEl.textContent = `وقود ${Math.round(player.fuelPct)}%`;

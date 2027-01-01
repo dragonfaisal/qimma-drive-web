@@ -6,6 +6,8 @@
 export type VehicleCategory = 1 | 2 | 3 | 4;
 export type VehicleEra = 'قديم' | 'متوسط' | 'حديث';
 export type PlateKind = 'private' | 'taxi' | 'transport';
+export type VehicleSoundProfile = 'shas_4x4' | 'diesel_heavy' | 'sedan_taxi' | 'dabab_mini';
+export type VehicleHornType = 'horn_car' | 'horn_bus' | 'horn_truck';
 
 export type VehicleKind =
   // Category 1: Pickups, Jeeps & SUVs (12)
@@ -135,6 +137,9 @@ export interface VehicleCatalogEntry {
   hasBedRailings?: boolean;
   // Traffic weighting in Ibb streets
   trafficWeight: number;
+  // Audio Profile (v6.5-web multi-profile coupled-carla mapping)
+  soundProfile: VehicleSoundProfile;
+  hornType: VehicleHornType;
   // Physics
   physics: VehiclePhysicsSpec;
 }
@@ -152,6 +157,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   // =========================================================================
   {
     id: 'shas_old',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'شاص تويوتا قديم (85–98)',
     subtitleAr: 'مقدمة مربعة • كشافات دائرية • صدام حديد',
     category: 1,
@@ -188,6 +195,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'shas_2000',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'شاص 2000–2006 (أبو شنب)',
     subtitleAr: 'خط جانبي تراثي • شبك كروم • حوض مفصّل',
     category: 1,
@@ -228,6 +237,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'shas_new',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'شاص تويوتا حديث (2015–2024)',
     subtitleAr: 'رفارف بارزة • رول بار • إسطبات مقسّمة',
     category: 1,
@@ -270,6 +281,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'shas_double',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'شاص غمارتين (4 أبواب)',
     subtitleAr: 'مقصورة 4 أبواب + حوض جبلي للقرى',
     category: 1,
@@ -309,6 +322,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'lc70_short',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'تويوتا حبة وربع (ربع 70)',
     subtitleAr: 'هيكل قصير مرتفع • عجلة خلفية',
     category: 1,
@@ -347,6 +362,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'lc_80_old',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'صالون لاندكروزر قديم (80/90)',
     subtitleAr: 'صالون كلاسيكي ضخم • شبك سقف',
     category: 1,
@@ -388,6 +405,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'lc_300_new',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'صالون لاندكروزر حديث (300)',
     subtitleAr: 'واجهة فخمة عريضة • كشافات LED',
     category: 1,
@@ -427,6 +446,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'hilux_old',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس قديم (89–97)',
     subtitleAr: 'غمارتين كلاسيكي بخط جانبي تراثي',
     category: 1,
@@ -464,6 +485,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'hilux_2010',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس 2006–2015',
     subtitleAr: 'غمارتين انسيابي • شبك ومرايا كروم',
     category: 1,
@@ -502,6 +525,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'hilux_new',
+    soundProfile: 'shas_4x4',
+    hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس حديث (2020+)',
     subtitleAr: 'واجهة هجومية • شبك سداسي • رول بار',
     category: 1,
@@ -540,6 +565,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'vitara_old',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'سوزوكي فيتارا / راف فور قديم',
     subtitleAr: 'جيب صغير مدمج • عجلة خلفية',
     category: 1,
@@ -578,6 +605,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'santafe_new',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'هيونداي سانتافي / توسان',
     subtitleAr: 'SUV عائلي عصري • سقف انسيابي',
     category: 1,
@@ -620,6 +649,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   // =========================================================================
   {
     id: 'dabab_suzuki',
+    soundProfile: 'dabab_mini',
+    hornType: 'horn_car',
     nameAr: 'دباب سوزوكي قديم (Carry 90s)',
     subtitleAr: 'مقدمة عمودية • كشافات دائرية • أجرة',
     category: 2,
@@ -658,6 +689,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'dabab_damas',
+    soundProfile: 'dabab_mini',
+    hornType: 'horn_car',
     nameAr: 'دباب دايو داماس (أجرة)',
     subtitleAr: 'أيقونة شوارع إب • مقدمة مائلة قليلاً',
     category: 2,
@@ -696,6 +729,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'dabab_changan',
+    soundProfile: 'dabab_mini',
+    hornType: 'horn_car',
     nameAr: 'دباب سوزوكي إيفري / شنجان',
     subtitleAr: 'دباب حديث أطول بمقدمة بارزة قليلاً',
     category: 2,
@@ -734,6 +769,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'hiace_old',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'باص فرزة هايس قديم (H100)',
     subtitleAr: 'وجه مسطح • نوافذ كاملة • خط فرزة',
     category: 2,
@@ -772,6 +809,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'hiace_2012',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'باص فرزة هايس (H200)',
     subtitleAr: 'طويل وعريض • شبك سقف • باب سحاب',
     category: 2,
@@ -812,6 +851,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'voxy_bus',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'باص تويوتا فوكسي / نوها',
     subtitleAr: 'فان عائلي وأجرة بين المدن • زجاج واسع',
     category: 2,
@@ -850,6 +891,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'h1_starex',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'باص هيونداي H1 / ستاريكس',
     subtitleAr: 'مقدمة طويلة مائلة • نوافذ كبيرة',
     category: 2,
@@ -888,6 +931,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'coaster_bus',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'باص تويوتا كوستر (ركاب)',
     subtitleAr: 'باص طويل • نوافذ متتالية • مكيف سقف',
     category: 2,
@@ -930,6 +975,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   // =========================================================================
   {
     id: 'corolla_95_taxi',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'كورولا قديم 1995 (تاكسي إب)',
     subtitleAr: 'أصفر وأبيض • لمبة تاكسي مضيئة',
     category: 3,
@@ -966,6 +1013,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'corolla_2008',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'تويوتا كورولا 2005–2012',
     subtitleAr: 'سيدان شعبية انسيابية • فضي/أبيض',
     category: 3,
@@ -1001,6 +1050,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'corolla_new',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'تويوتا كورولا حديثة (2019+)',
     subtitleAr: 'خطوط حادة • إسطبات LED عصرية',
     category: 3,
@@ -1037,6 +1088,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'camry_old',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'تويوتا كامري قديم (98–05)',
     subtitleAr: 'سيدان عريض وطويل كلاسيكي',
     category: 3,
@@ -1072,6 +1125,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'echo_yaris',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'تويوتا إيكو / يارس',
     subtitleAr: 'هاتشباك اقتصادية صغيرة ورشيقة',
     category: 3,
@@ -1107,6 +1162,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'accent_old',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'هيونداي أكسنت قديم (00–08)',
     subtitleAr: 'تاكسي / خصوصي اقتصادية منتشرة',
     category: 3,
@@ -1144,6 +1201,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'elantra_new',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'هيونداي إلنترا حديثة',
     subtitleAr: 'سيدان عصرية بسقف كوبيه مائل',
     category: 3,
@@ -1180,6 +1239,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'sunny_old',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'نيسان صني قديم / لانوس',
     subtitleAr: 'سيدان كلاسيكية بشبك مقسوم',
     category: 3,
@@ -1218,6 +1279,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   // =========================================================================
   {
     id: 'dyna_cargo',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_truck',
     nameAr: 'دينا نقل بضائع مفتوحة',
     subtitleAr: 'صندوق خشبي/حديدي وحمولة بضائع',
     category: 4,
@@ -1254,6 +1317,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'water_tanker_small',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_truck',
     nameAr: 'وايت ماء صغير (دينا)',
     subtitleAr: 'خزان أسطواني • أحزمة تثبيت وسلّم خلفي',
     category: 4,
@@ -1290,6 +1355,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'water_tanker_big',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_truck',
     nameAr: 'وايت ماء كبير (مرسيدس بوز)',
     subtitleAr: 'بوز كلاسيكي • خزان ضخم و6 كفرات',
     category: 4,
@@ -1327,6 +1394,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'dump_truck',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_truck',
     nameAr: 'قلاب رمل وحجر',
     subtitleAr: 'حوض معدني مرتفع مع واقي وحمولة',
     category: 4,
@@ -1362,6 +1431,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'ambulance_ye',
+    soundProfile: 'diesel_heavy',
+    hornType: 'horn_bus',
     nameAr: 'سيارة إسعاف يمنية',
     subtitleAr: 'خطوط حمراء • هلال أحمر • سفتي مضيء',
     category: 4,
@@ -1402,6 +1473,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   },
   {
     id: 'police_traffic',
+    soundProfile: 'sedan_taxi',
+    hornType: 'horn_car',
     nameAr: 'سيارة شرطة مرور',
     subtitleAr: 'أبيض وخط أزرق • دعامة وسفتي طوارئ',
     category: 4,
