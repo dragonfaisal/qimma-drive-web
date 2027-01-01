@@ -46,29 +46,32 @@
           </div>
 
           <div class="top-actions">
-            <button id="btn-garage" class="chip-btn chip-garage" type="button" title="معرض السيارات اليمنية">🚗 الجراج (34)</button>
-            <button id="btn-repair" class="chip-btn chip-repair hidden" type="button" title="إصلاح وتعبئة وقود (F)">🔧 إصلاح</button>
-            <button id="btn-weather" class="chip-btn" type="button" title="تغيير الجو">غروب إب</button>
-            <button id="btn-camera" class="chip-btn" type="button" title="تغيير الكاميرا">مطاردة</button>
-            <button id="btn-reset" class="chip-btn" type="button" title="إعادة للطريق">إعادة</button>
-            <button id="btn-quality" class="chip-btn" type="button" title="إعدادات الجودة">⚙ جودة</button>
-            <button id="btn-mp" class="chip-btn chip-accent" type="button" title="اللعب الجماعي">الأصدقاء</button>
-            <button id="btn-audio-mixer" class="chip-btn chip-icon" type="button" aria-label="إعدادات الصوت" title="إعدادات الصوت">🎚️</button>
-            <button id="btn-mute" class="chip-btn chip-icon" type="button" aria-label="كتم أو تشغيل الصوت" title="كتم الصوت">🔊</button>
+            <button id="btn-garage" class="chip-btn chip-garage" type="button" title="معرض السيارات">🚗 الجراج</button>
+            <button id="btn-special" class="chip-btn chip-special hidden" type="button" title="ميزة الفئة">⛰️ دبل 4x4</button>
+            <button id="btn-repair" class="chip-btn chip-repair hidden" type="button" title="إصلاح ووقود (F)">🔧 إصلاح</button>
+            <button id="btn-weather" class="chip-btn" type="button" title="الطقس">🌅 غروب</button>
+            <button id="btn-camera" class="chip-btn" type="button" title="الكاميرا">مطاردة</button>
+            <button id="btn-reset" class="chip-btn chip-icon" type="button" aria-label="إعادة للطريق" title="إعادة للطريق">↺</button>
+            <button id="btn-quality" class="chip-btn chip-icon" type="button" aria-label="الجودة" title="الجودة">⚙</button>
+            <button id="btn-mp" class="chip-btn chip-accent chip-icon" type="button" aria-label="الأصدقاء" title="الأصدقاء">👥</button>
+            <button id="btn-audio-mixer" class="chip-btn chip-icon" type="button" aria-label="الصوت" title="الصوت">🎚️</button>
+            <button id="btn-mute" class="chip-btn chip-icon" type="button" aria-label="كتم الصوت" title="كتم الصوت">🔊</button>
+            <button id="btn-fullscreen" class="chip-btn chip-icon chip-fs" type="button" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button>
           </div>
         </header>
 
-        <!-- ROW 2: Strictly below Top Bar (Minimap Left | Alert Center | Nav Right) -->
+        <!-- ROW 2: Strictly below Top Bar (Nav Right | Minimap Left — ZERO Center-Screen Warnings!) -->
         <div class="sub-row">
           <div class="nav-card" id="nav-card">
-            <div id="nav-turn" class="nav-turn">↑ طوالي على المسار الرئيسي</div>
-            <div id="nav-fuel" class="nav-sub">⛽ أقرب محطة: محطة مارح (120 م)</div>
+            <div id="nav-turn" class="nav-turn">↑ طوالي</div>
+            <div id="nav-fuel" class="nav-sub">⛽ محطة مارح (120 م)</div>
           </div>
 
-          <div id="event-banner" class="event-banner hidden" role="status"></div>
-
-          <div class="minimap-wrap">
-            <canvas id="minimap-canvas" width="136" height="136"></canvas>
+          <div class="minimap-col">
+            <div class="minimap-wrap">
+              <canvas id="minimap-canvas" width="136" height="136"></canvas>
+            </div>
+            <div id="corner-toast" class="corner-toast hidden" role="status"></div>
           </div>
         </div>
 
@@ -121,7 +124,7 @@
       <div id="garage-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
         <div class="modal-card garage-card">
           <div class="modal-head">
-            <h2>🚗 جراج قمة درايف — الأسطول اليمني (34 سيارة)</h2>
+            <h2>🚗 الجراج (34 سيارة)</h2>
             <button id="garage-close" class="chip-btn" type="button">✕</button>
           </div>
           <div id="garage-tabs" class="garage-tabs">
@@ -135,40 +138,43 @@
         </div>
       </div>
 
-      <!-- AUDIO MIXER MODAL (v6-web Sprint D) -->
+      <!-- AUDIO MIXER MODAL -->
       <div id="audio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
         <div class="modal-card">
           <div class="modal-head">
-            <h2>🎚️ لوحة التحكم بالصوت</h2>
+            <h2>🎚️ الصوت</h2>
             <button id="audio-close" class="chip-btn" type="button">✕</button>
           </div>
-          <p class="mp-status">4 بروفايلات محرك حقيقية (شاص بنزين / ديزل 5 طبقات / سيدان / دباب) + 3 أبواق وأجواء شارع وطبيعة حية.</p>
           <div class="mixer-list">
             <label class="mixer-row">
               <div class="mixer-label-row">
-                <span>🚗 صوت المحرك (متعدد الطبقات)</span>
+                <span>🚗 المحرك (34 بصمة)</span>
                 <span id="mixer-engine-pct" class="mixer-pct">80%</span>
               </div>
               <input id="mixer-engine" class="mixer-slider" type="range" min="0" max="100" value="80" />
             </label>
             <label class="mixer-row">
               <div class="mixer-label-row">
-                <span>📣 المؤثرات والبوري والفرامل</span>
-                <span id="mixer-sfx-pct" class="mixer-pct">84%</span>
+                <span>📣 البوري والمؤثرات</span>
+                <span id="mixer-sfx-pct" class="mixer-pct">88%</span>
               </div>
-              <input id="mixer-sfx" class="mixer-slider" type="range" min="0" max="100" value="84" />
+              <input id="mixer-sfx" class="mixer-slider" type="range" min="0" max="100" value="88" />
             </label>
             <label class="mixer-row">
               <div class="mixer-label-row">
-                <span>🌿 الجو والشارع والطبيعة والمطر</span>
-                <span id="mixer-weather-pct" class="mixer-pct">78%</span>
+                <span>🌿 الجو والطبيعة</span>
+                <span id="mixer-weather-pct" class="mixer-pct">76%</span>
               </div>
-              <input id="mixer-weather" class="mixer-slider" type="range" min="0" max="100" value="78" />
+              <input id="mixer-weather" class="mixer-slider" type="range" min="0" max="100" value="76" />
+            </label>
+            <label class="mixer-toggle-row">
+              <input id="mixer-crickets" type="checkbox" checked />
+              <span>🦗 صرصور ليل متقطع وخافت</span>
             </label>
           </div>
           <div class="mixer-footer">
             <button id="mixer-mute-all" class="btn-secondary" type="button">🔇 كتم الكل</button>
-            <button id="mixer-done" class="btn-primary" type="button">حفظ وإغلاق</button>
+            <button id="mixer-done" class="btn-primary" type="button">تم</button>
           </div>
         </div>
       </div>

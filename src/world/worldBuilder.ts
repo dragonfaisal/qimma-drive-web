@@ -99,6 +99,9 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   root.name = 'YemeniWorldRootV4Instanced';
 
   const materials = createPBRMaterials(maxAnisotropy);
+  materials.terrain.vertexColors = true;
+  materials.terrain.needsUpdate = true;
+
   const lampBulbMat = new THREE.MeshStandardMaterial({
     color: 0xffe6b0,
     emissive: 0xffc66e,
@@ -114,7 +117,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     lampArm: new THREE.BoxGeometry(1.7, 0.1, 0.1),
     lampBulb: new THREE.BoxGeometry(0.62, 0.14, 0.26),
     lampPool: (() => {
-      const g = new THREE.CircleGeometry(5.8, 12);
+      const g = new THREE.PlaneGeometry(15.6, 15.6);
       g.rotateX(-Math.PI / 2);
       return g;
     })(),
@@ -137,12 +140,31 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     roughness: 0.4,
     side: THREE.DoubleSide,
   });
+
+  // Warm radial streetlamp pool texture (smooth falloff on night asphalt!)
+  const lpCanvas = document.createElement('canvas');
+  lpCanvas.width = 128;
+  lpCanvas.height = 128;
+  const lpCtx = lpCanvas.getContext('2d')!;
+  const lpGrad = lpCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  lpGrad.addColorStop(0.0, 'rgba(255, 218, 140, 0.95)');
+  lpGrad.addColorStop(0.4, 'rgba(255, 188, 92, 0.48)');
+  lpGrad.addColorStop(0.75, 'rgba(255, 160, 60, 0.14)');
+  lpGrad.addColorStop(1.0, 'rgba(255, 140, 40, 0.0)');
+  lpCtx.fillStyle = lpGrad;
+  lpCtx.fillRect(0, 0, 128, 128);
+  const lpTex = new THREE.CanvasTexture(lpCanvas);
+  lpTex.colorSpace = THREE.SRGBColorSpace;
+
   const lampPoolMat = new THREE.MeshBasicMaterial({
-    color: 0xffc970,
+    map: lpTex,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.18,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const shopAtlasTex = makeShopSignAtlasTexture();
   const shopAtlasMat = new THREE.MeshStandardMaterial({
@@ -156,7 +178,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   // Dynamic Warm Streetlamp Light Pool (4 real PointLights following player)
   const lampLightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
-    const pl = new THREE.PointLight(0xffcb78, 12, 34, 1.65);
+    const pl = new THREE.PointLight(0xffcb78, 16, 46, 1.35);
     pl.visible = false;
     root.add(pl);
     lampLightPool.push(pl);
@@ -556,16 +578,40 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     geo.translate(cx, 0, cz);
 
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const colors = new Float32Array(pos.count * 3);
     for (let vi = 0; vi < pos.count; vi++) {
-      const h = sampleTerrainHeight(pos.getX(vi), pos.getZ(vi));
+      const vx = pos.getX(vi);
+      const vz = pos.getZ(vi);
+      const h = sampleTerrainHeight(vx, vz);
       pos.setY(vi, h.y);
+
+      // Multi-tone Yemeni highland palette: emerald terraces, deep olive hills & dark volcanic basalt rock!
+      const n1 = Math.sin(vx * 0.024 + vz * 0.019) * 0.5 + 0.5;
+      const n2 = Math.cos(vx * 0.055 - vz * 0.048) * 0.5 + 0.5;
+      const elevMix = THREE.MathUtils.clamp((h.y - 12) / 140, 0, 1);
+      const rockMix = THREE.MathUtils.clamp((n2 - 0.62) * 2.4 + elevMix * 0.35, 0, 0.72);
+
+      // Base rich highland green varying from lush emerald to olive meadow
+      const grR = THREE.MathUtils.lerp(0.68, 0.94, n1);
+      const grG = THREE.MathUtils.lerp(0.84, 1.08, n1 * 0.7 + n2 * 0.3);
+      const grB = THREE.MathUtils.lerp(0.56, 0.78, n1);
+
+      // Volcanic basalt rock tint for rugged mountain outcrops
+      const rkR = 0.54;
+      const rkG = 0.53;
+      const rkB = 0.50;
+
+      colors[vi * 3] = THREE.MathUtils.lerp(grR, rkR, rockMix);
+      colors[vi * 3 + 1] = THREE.MathUtils.lerp(grG, rkG, rockMix);
+      colors[vi * 3 + 2] = THREE.MathUtils.lerp(grB, rkB, rockMix);
     }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     return geo;
   }
 
   // =========================================================================
-  // INSTANCED REAL GLB HIGHLAND TREES (ONLY 3 DRAW CALLS PER CHUNK!)
+  // INSTANCED REAL GLB HIGHLAND TREES (VARIED SIZES, TILT & FOLIAGE HUES — 0 EXTRA DCs!)
   // =========================================================================
   function populateInstancedGlbTrees(chunk: LoadedChunk): void {
     if (chunk.treesPopulated || !treesLoaded || highlandTreeAssets.length === 0) return;
@@ -577,18 +623,29 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     }
 
     const dummy = new THREE.Object3D();
+    const tint = new THREE.Color();
     buckets.forEach((list, vi) => {
       if (list.length === 0) return;
       const asset = highlandTreeAssets[vi];
       const im = new THREE.InstancedMesh(asset.geometry, asset.material, list.length);
       list.forEach((t, idx) => {
+        const h1 = hash2D(t.pos.x * 1.17 + idx, t.pos.z * 0.89);
+        const h2 = hash2D(t.pos.z * 1.31, t.pos.x * 0.73 + idx);
+        const sx = t.scale * (0.82 + h1 * 0.42);
+        const sy = t.scale * (0.76 + h2 * 0.58);
+        const sz = t.scale * (0.82 + (1 - h1) * 0.42);
         dummy.position.copy(t.pos);
-        dummy.rotation.set(0, t.rotY, 0);
-        dummy.scale.setScalar(t.scale);
+        dummy.rotation.set((h1 - 0.5) * 0.12, t.rotY, (h2 - 0.5) * 0.12);
+        dummy.scale.set(sx, sy, sz);
         dummy.updateMatrix();
         im.setMatrixAt(idx, dummy.matrix);
+
+        // Varied natural highland greens (olive, deep cypress, sunlit emerald)
+        tint.setHSL(0.26 + (h1 - 0.5) * 0.08, 0.34 + h2 * 0.22, 0.44 + h1 * 0.18);
+        im.setColorAt(idx, tint);
       });
       im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
       chunk.group.add(im);
     });
@@ -1107,7 +1164,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       }
     }
 
-    lampPoolMat.opacity = lampLightEnergy > 15 ? 0.34 : lampLightEnergy > 5 ? 0.16 : 0.0;
+    lampPoolMat.opacity = lampLightEnergy > 24 ? 0.68 : lampLightEnergy > 8 ? 0.24 : 0.0;
     if (lampLightEnergy <= 0.1) {
       for (const pl of lampLightPool) pl.visible = false;
       return;

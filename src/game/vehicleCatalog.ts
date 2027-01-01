@@ -8,6 +8,15 @@ export type VehicleEra = 'قديم' | 'متوسط' | 'حديث';
 export type PlateKind = 'private' | 'taxi' | 'transport';
 export type VehicleSoundProfile = 'shas_4x4' | 'diesel_heavy' | 'sedan_taxi' | 'dabab_mini';
 export type VehicleHornType = 'horn_car' | 'horn_bus' | 'horn_truck';
+export type VehicleSpecialAbility = '4x4_low' | 'siren' | 'sport_boost' | 'agile_city' | 'heavy_air_brake';
+
+export interface VehicleAudioSignature {
+  basePitch: number;       // 0.80..1.24 model-specific pitch signature
+  exhaustBassDb: number;   // -1.5..+7.5 dB LowShelf exhaust depth
+  midPresenceDb: number;   // -2.5..+5.0 dB Peaking mid character
+  turboWhine: number;      // 0.0..1.0 turbo/intake high-shelf presence
+  idleRumble: number;      // 0.35..1.0 idle warmth & low-end rumble
+}
 
 export type VehicleKind =
   // Category 1: Pickups, Jeeps & SUVs (12)
@@ -78,7 +87,8 @@ export interface VehiclePhysicsSpec {
   maxSteerAngle: number;    // radians max low-speed steering lock
   driftFactor: number;      // 0.25 (heavy truck) .. 1.0 (RWD Shas drift)
   massKg: number;           // realistic vehicle mass in kg
-  rollStiffness: number;    // 0.45 (soft/tippy Dabab) .. 1.25 (stiff sedan)
+  suspensionRoll: number;   // 0.45 (stiff sporty) .. 1.35 (soft tippy Dabab)
+  rollStiffness: number;    // inverse stiffness helper
   // UI compatibility aliases
   accelRate: number;
   climbTorque: number;
@@ -144,10 +154,12 @@ export interface VehicleCatalogEntry {
   hasBedRailings?: boolean;
   // Traffic weighting in Ibb streets
   trafficWeight: number;
-  // Audio Profile (v6.5-web multi-profile coupled-carla mapping)
+  // Audio Profile & 34/34 Unique Model Audio Signature (v8-web)
   soundProfile: VehicleSoundProfile;
   hornType: VehicleHornType;
-  // Physics
+  specialAbility: VehicleSpecialAbility;
+  audioSignature: VehicleAudioSignature;
+  // 34/34 Unique Realistic Physics Spec
   physics: VehiclePhysicsSpec;
 }
 
@@ -198,7 +210,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasBedSpareWheel: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 148, accelForce: 15.0, hillClimbTorque: 94, brakeForce: 34.0, maxSteerAngle: 0.64, driftFactor: 0.96, massKg: 2150, rollStiffness: 0.68, accelRate: 15.0, climbTorque: 94, stability: 78, turnRate: 1.02 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 0.89, exhaustBassDb: 5.8, midPresenceDb: 2.4, turboWhine: 0.08, idleRumble: 0.92 },
+    physics: { maxSpeedKmh: 150, accelForce: 14.2, hillClimbTorque: 95, brakeForce: 33.2, maxSteerAngle: 0.63, driftFactor: 0.95, massKg: 2140, suspensionRoll: 1.06, rollStiffness: 0.943, accelRate: 14.2, climbTorque: 95, stability: 77, turnRate: 1.01 },
   },
   {
     id: 'shas_2000',
@@ -240,7 +254,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasBedRailings: true,
     hasSideSteps: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 156, accelForce: 15.8, hillClimbTorque: 97, brakeForce: 35.0, maxSteerAngle: 0.65, driftFactor: 0.98, massKg: 2220, rollStiffness: 0.72, accelRate: 15.8, climbTorque: 97, stability: 81, turnRate: 1.04 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 0.94, exhaustBassDb: 5.1, midPresenceDb: 1.8, turboWhine: 0.14, idleRumble: 0.85 },
+    physics: { maxSpeedKmh: 157, accelForce: 15.4, hillClimbTorque: 97, brakeForce: 34.8, maxSteerAngle: 0.65, driftFactor: 0.98, massKg: 2230, suspensionRoll: 1.0, rollStiffness: 1.0, accelRate: 15.4, climbTorque: 97, stability: 81, turnRate: 1.04 },
   },
   {
     id: 'shas_new',
@@ -284,7 +300,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasBedSpareWheel: true,
     hasSideSteps: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 164, accelForce: 16.8, hillClimbTorque: 99, brakeForce: 36.5, maxSteerAngle: 0.66, driftFactor: 1.0, massKg: 2280, rollStiffness: 0.75, accelRate: 16.8, climbTorque: 99, stability: 84, turnRate: 1.06 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.01, exhaustBassDb: 4.4, midPresenceDb: 1.2, turboWhine: 0.24, idleRumble: 0.78 },
+    physics: { maxSpeedKmh: 165, accelForce: 16.9, hillClimbTorque: 99, brakeForce: 36.8, maxSteerAngle: 0.67, driftFactor: 1.0, massKg: 2290, suspensionRoll: 0.94, rollStiffness: 1.064, accelRate: 16.9, climbTorque: 99, stability: 85, turnRate: 1.07 },
   },
   {
     id: 'shas_double',
@@ -325,7 +343,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasSideSteps: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 158, accelForce: 15.6, hillClimbTorque: 96, brakeForce: 35.0, maxSteerAngle: 0.63, driftFactor: 0.92, massKg: 2400, rollStiffness: 0.76, accelRate: 15.6, climbTorque: 96, stability: 85, turnRate: 1.0 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 0.96, exhaustBassDb: 4.9, midPresenceDb: 1.5, turboWhine: 0.2, idleRumble: 0.83 },
+    physics: { maxSpeedKmh: 159, accelForce: 15.1, hillClimbTorque: 96, brakeForce: 34.4, maxSteerAngle: 0.62, driftFactor: 0.91, massKg: 2440, suspensionRoll: 0.96, rollStiffness: 1.042, accelRate: 15.1, climbTorque: 96, stability: 84, turnRate: 0.99 },
   },
   {
     id: 'lc70_short',
@@ -365,7 +385,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRearSpareWheel: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 155, accelForce: 16.4, hillClimbTorque: 96, brakeForce: 36.0, maxSteerAngle: 0.7, driftFactor: 0.96, massKg: 1940, rollStiffness: 0.66, accelRate: 16.4, climbTorque: 96, stability: 77, turnRate: 1.14 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.04, exhaustBassDb: 4.7, midPresenceDb: 2.9, turboWhine: 0.26, idleRumble: 0.81 },
+    physics: { maxSpeedKmh: 161, accelForce: 17.3, hillClimbTorque: 98, brakeForce: 37.2, maxSteerAngle: 0.72, driftFactor: 0.97, massKg: 1930, suspensionRoll: 1.08, rollStiffness: 0.926, accelRate: 17.3, climbTorque: 98, stability: 76, turnRate: 1.15 },
   },
   {
     id: 'lc_80_old',
@@ -408,7 +430,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSideSteps: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 152, accelForce: 14.8, hillClimbTorque: 92, brakeForce: 33.5, maxSteerAngle: 0.62, driftFactor: 0.84, massKg: 2480, rollStiffness: 0.78, accelRate: 14.8, climbTorque: 92, stability: 86, turnRate: 0.96 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 0.87, exhaustBassDb: 6.2, midPresenceDb: 0.9, turboWhine: 0.1, idleRumble: 0.94 },
+    physics: { maxSpeedKmh: 154, accelForce: 14.6, hillClimbTorque: 93, brakeForce: 33.8, maxSteerAngle: 0.61, driftFactor: 0.84, massKg: 2520, suspensionRoll: 0.98, rollStiffness: 1.02, accelRate: 14.6, climbTorque: 93, stability: 86, turnRate: 0.95 },
   },
   {
     id: 'lc_300_new',
@@ -449,7 +473,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSideSteps: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 168, accelForce: 17.4, hillClimbTorque: 98, brakeForce: 37.5, maxSteerAngle: 0.64, driftFactor: 0.86, massKg: 2620, rollStiffness: 0.86, accelRate: 17.4, climbTorque: 98, stability: 91, turnRate: 1.02 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 0.98, exhaustBassDb: 5.4, midPresenceDb: 0.6, turboWhine: 0.56, idleRumble: 0.72 },
+    physics: { maxSpeedKmh: 168, accelForce: 17.8, hillClimbTorque: 99, brakeForce: 38.4, maxSteerAngle: 0.64, driftFactor: 0.86, massKg: 2660, suspensionRoll: 0.82, rollStiffness: 1.22, accelRate: 17.8, climbTorque: 99, stability: 92, turnRate: 1.03 },
   },
   {
     id: 'hilux_old',
@@ -488,7 +514,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'vertical_split',
     hasBedRailings: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 148, accelForce: 14.8, hillClimbTorque: 88, brakeForce: 34.5, maxSteerAngle: 0.66, driftFactor: 0.92, massKg: 1760, rollStiffness: 0.72, accelRate: 14.8, climbTorque: 88, stability: 80, turnRate: 1.06 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.06, exhaustBassDb: 3.1, midPresenceDb: 2.6, turboWhine: 0.06, idleRumble: 0.79 },
+    physics: { maxSpeedKmh: 151, accelForce: 14.4, hillClimbTorque: 89, brakeForce: 34.2, maxSteerAngle: 0.66, driftFactor: 0.9, massKg: 1740, suspensionRoll: 1.02, rollStiffness: 0.98, accelRate: 14.4, climbTorque: 89, stability: 79, turnRate: 1.06 },
   },
   {
     id: 'hilux_2010',
@@ -528,7 +556,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSideSteps: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 158, accelForce: 15.8, hillClimbTorque: 92, brakeForce: 36.0, maxSteerAngle: 0.66, driftFactor: 0.94, massKg: 1920, rollStiffness: 0.76, accelRate: 15.8, climbTorque: 92, stability: 84, turnRate: 1.06 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.09, exhaustBassDb: 2.6, midPresenceDb: 1.9, turboWhine: 0.18, idleRumble: 0.71 },
+    physics: { maxSpeedKmh: 160, accelForce: 15.9, hillClimbTorque: 92, brakeForce: 36.2, maxSteerAngle: 0.67, driftFactor: 0.93, massKg: 1910, suspensionRoll: 0.92, rollStiffness: 1.087, accelRate: 15.9, climbTorque: 92, stability: 84, turnRate: 1.08 },
   },
   {
     id: 'hilux_new',
@@ -568,7 +598,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasSideSteps: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 166, accelForce: 16.6, hillClimbTorque: 95, brakeForce: 37.0, maxSteerAngle: 0.66, driftFactor: 0.94, massKg: 2050, rollStiffness: 0.8, accelRate: 16.6, climbTorque: 95, stability: 86, turnRate: 1.06 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.03, exhaustBassDb: 3.5, midPresenceDb: 1.4, turboWhine: 0.42, idleRumble: 0.74 },
+    physics: { maxSpeedKmh: 167, accelForce: 16.7, hillClimbTorque: 95, brakeForce: 37.6, maxSteerAngle: 0.68, driftFactor: 0.94, massKg: 2060, suspensionRoll: 0.87, rollStiffness: 1.149, accelRate: 16.7, climbTorque: 95, stability: 87, turnRate: 1.09 },
   },
   {
     id: 'vitara_old',
@@ -608,7 +640,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRoofRails: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 146, accelForce: 15.2, hillClimbTorque: 84, brakeForce: 36.5, maxSteerAngle: 0.72, driftFactor: 0.82, massKg: 1380, rollStiffness: 0.74, accelRate: 15.2, climbTorque: 84, stability: 83, turnRate: 1.16 },
+    specialAbility: '4x4_low',
+    audioSignature: { basePitch: 1.13, exhaustBassDb: 1.8, midPresenceDb: 2.2, turboWhine: 0.12, idleRumble: 0.66 },
+    physics: { maxSpeedKmh: 148, accelForce: 15.0, hillClimbTorque: 84, brakeForce: 36.4, maxSteerAngle: 0.74, driftFactor: 0.8, massKg: 1360, suspensionRoll: 0.97, rollStiffness: 1.031, accelRate: 15.0, climbTorque: 84, stability: 82, turnRate: 1.18 },
   },
   {
     id: 'santafe_new',
@@ -648,7 +682,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSpoiler: true,
     hasRearWiper: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 166, accelForce: 16.8, hillClimbTorque: 86, brakeForce: 38.5, maxSteerAngle: 0.67, driftFactor: 0.76, massKg: 1740, rollStiffness: 0.96, accelRate: 16.8, climbTorque: 86, stability: 91, turnRate: 1.1 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.07, exhaustBassDb: 2.2, midPresenceDb: 0.8, turboWhine: 0.34, idleRumble: 0.6 },
+    physics: { maxSpeedKmh: 171, accelForce: 17.1, hillClimbTorque: 86, brakeForce: 39.2, maxSteerAngle: 0.68, driftFactor: 0.76, massKg: 1730, suspensionRoll: 0.76, rollStiffness: 1.316, accelRate: 17.1, climbTorque: 86, stability: 91, turnRate: 1.11 },
   },
 
   // =========================================================================
@@ -692,7 +728,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 12,
-    physics: { maxSpeedKmh: 98, accelForce: 12.4, hillClimbTorque: 62, brakeForce: 36.0, maxSteerAngle: 0.82, driftFactor: 0.72, massKg: 820, rollStiffness: 0.46, accelRate: 12.4, climbTorque: 62, stability: 68, turnRate: 1.38 },
+    specialAbility: 'agile_city',
+    audioSignature: { basePitch: 0.94, exhaustBassDb: 0.8, midPresenceDb: 3.2, turboWhine: 0.05, idleRumble: 0.86 },
+    physics: { maxSpeedKmh: 95, accelForce: 11.6, hillClimbTorque: 61, brakeForce: 35.4, maxSteerAngle: 0.86, driftFactor: 0.7, massKg: 810, suspensionRoll: 1.34, rollStiffness: 0.746, accelRate: 11.6, climbTorque: 61, stability: 66, turnRate: 1.42 },
   },
   {
     id: 'dabab_damas',
@@ -732,7 +770,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 15,
-    physics: { maxSpeedKmh: 105, accelForce: 13.0, hillClimbTorque: 66, brakeForce: 36.5, maxSteerAngle: 0.8, driftFactor: 0.74, massKg: 850, rollStiffness: 0.48, accelRate: 13.0, climbTorque: 66, stability: 70, turnRate: 1.36 },
+    specialAbility: 'agile_city',
+    audioSignature: { basePitch: 1.02, exhaustBassDb: 1.4, midPresenceDb: 2.3, turboWhine: 0.09, idleRumble: 0.78 },
+    physics: { maxSpeedKmh: 101, accelForce: 12.4, hillClimbTorque: 65, brakeForce: 36.2, maxSteerAngle: 0.84, driftFactor: 0.73, massKg: 855, suspensionRoll: 1.28, rollStiffness: 0.781, accelRate: 12.4, climbTorque: 65, stability: 69, turnRate: 1.39 },
   },
   {
     id: 'dabab_changan',
@@ -772,7 +812,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 115, accelForce: 13.6, hillClimbTorque: 70, brakeForce: 37.0, maxSteerAngle: 0.78, driftFactor: 0.74, massKg: 920, rollStiffness: 0.54, accelRate: 13.6, climbTorque: 70, stability: 74, turnRate: 1.3 },
+    specialAbility: 'agile_city',
+    audioSignature: { basePitch: 1.11, exhaustBassDb: 1.9, midPresenceDb: 1.5, turboWhine: 0.15, idleRumble: 0.68 },
+    physics: { maxSpeedKmh: 108, accelForce: 13.2, hillClimbTorque: 70, brakeForce: 37.0, maxSteerAngle: 0.81, driftFactor: 0.74, massKg: 935, suspensionRoll: 1.18, rollStiffness: 0.847, accelRate: 13.2, climbTorque: 70, stability: 74, turnRate: 1.33 },
   },
   {
     id: 'hiace_old',
@@ -812,7 +854,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 122, accelForce: 11.0, hillClimbTorque: 80, brakeForce: 30.0, maxSteerAngle: 0.58, driftFactor: 0.56, massKg: 2250, rollStiffness: 0.64, accelRate: 11.0, climbTorque: 80, stability: 79, turnRate: 0.9 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.95, exhaustBassDb: 4.2, midPresenceDb: 2.5, turboWhine: 0.28, idleRumble: 0.88 },
+    physics: { maxSpeedKmh: 121, accelForce: 10.6, hillClimbTorque: 80, brakeForce: 29.8, maxSteerAngle: 0.59, driftFactor: 0.54, massKg: 2240, suspensionRoll: 1.07, rollStiffness: 0.935, accelRate: 10.6, climbTorque: 80, stability: 78, turnRate: 0.91 },
   },
   {
     id: 'hiace_2012',
@@ -854,7 +898,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 13,
-    physics: { maxSpeedKmh: 132, accelForce: 11.8, hillClimbTorque: 84, brakeForce: 31.0, maxSteerAngle: 0.57, driftFactor: 0.58, massKg: 2500, rollStiffness: 0.68, accelRate: 11.8, climbTorque: 84, stability: 82, turnRate: 0.88 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 1.01, exhaustBassDb: 4.8, midPresenceDb: 1.6, turboWhine: 0.52, idleRumble: 0.8 },
+    physics: { maxSpeedKmh: 131, accelForce: 11.7, hillClimbTorque: 85, brakeForce: 31.2, maxSteerAngle: 0.57, driftFactor: 0.58, massKg: 2510, suspensionRoll: 1.01, rollStiffness: 0.99, accelRate: 11.7, climbTorque: 85, stability: 82, turnRate: 0.89 },
   },
   {
     id: 'voxy_bus',
@@ -894,7 +940,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSpoiler: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 136, accelForce: 12.6, hillClimbTorque: 82, brakeForce: 32.5, maxSteerAngle: 0.61, driftFactor: 0.6, massKg: 2200, rollStiffness: 0.74, accelRate: 12.6, climbTorque: 82, stability: 85, turnRate: 0.95 },
+    specialAbility: 'agile_city',
+    audioSignature: { basePitch: 1.08, exhaustBassDb: 3.3, midPresenceDb: 1.1, turboWhine: 0.36, idleRumble: 0.69 },
+    physics: { maxSpeedKmh: 137, accelForce: 13.1, hillClimbTorque: 83, brakeForce: 33.4, maxSteerAngle: 0.62, driftFactor: 0.61, massKg: 2180, suspensionRoll: 0.91, rollStiffness: 1.099, accelRate: 13.1, climbTorque: 83, stability: 86, turnRate: 0.97 },
   },
   {
     id: 'h1_starex',
@@ -934,7 +982,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 138, accelForce: 12.4, hillClimbTorque: 84, brakeForce: 32.0, maxSteerAngle: 0.59, driftFactor: 0.58, massKg: 2650, rollStiffness: 0.72, accelRate: 12.4, climbTorque: 84, stability: 85, turnRate: 0.92 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.98, exhaustBassDb: 4.5, midPresenceDb: 0.8, turboWhine: 0.58, idleRumble: 0.76 },
+    physics: { maxSpeedKmh: 138, accelForce: 12.6, hillClimbTorque: 84, brakeForce: 32.4, maxSteerAngle: 0.6, driftFactor: 0.57, massKg: 2670, suspensionRoll: 0.95, rollStiffness: 1.053, accelRate: 12.6, climbTorque: 84, stability: 85, turnRate: 0.93 },
   },
   {
     id: 'coaster_bus',
@@ -974,7 +1024,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasAcPod: true,
     hasRearWiper: true,
     trafficWeight: 5,
-    physics: { maxSpeedKmh: 120, accelForce: 9.4, hillClimbTorque: 88, brakeForce: 28.0, maxSteerAngle: 0.52, driftFactor: 0.42, massKg: 4500, rollStiffness: 0.66, accelRate: 9.4, climbTorque: 88, stability: 83, turnRate: 0.78 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.86, exhaustBassDb: 6.4, midPresenceDb: 1.9, turboWhine: 0.64, idleRumble: 0.93 },
+    physics: { maxSpeedKmh: 120, accelForce: 8.8, hillClimbTorque: 89, brakeForce: 27.6, maxSteerAngle: 0.51, driftFactor: 0.4, massKg: 4580, suspensionRoll: 1.04, rollStiffness: 0.962, accelRate: 8.8, climbTorque: 89, stability: 83, turnRate: 0.76 },
   },
 
   // =========================================================================
@@ -1016,7 +1068,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasTaxiSign: true,
     trafficWeight: 14,
-    physics: { maxSpeedKmh: 164, accelForce: 17.2, hillClimbTorque: 74, brakeForce: 39.5, maxSteerAngle: 0.68, driftFactor: 0.82, massKg: 1120, rollStiffness: 1.08, accelRate: 17.2, climbTorque: 74, stability: 88, turnRate: 1.16 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.16, exhaustBassDb: 1.1, midPresenceDb: 2.8, turboWhine: 0.1, idleRumble: 0.62 },
+    physics: { maxSpeedKmh: 171, accelForce: 17.6, hillClimbTorque: 74, brakeForce: 40.2, maxSteerAngle: 0.69, driftFactor: 0.82, massKg: 1110, suspensionRoll: 0.68, rollStiffness: 1.471, accelRate: 17.6, climbTorque: 74, stability: 88, turnRate: 1.18 },
   },
   {
     id: 'corolla_2008',
@@ -1053,7 +1107,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasFogLights: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 172, accelForce: 17.8, hillClimbTorque: 78, brakeForce: 40.0, maxSteerAngle: 0.68, driftFactor: 0.82, massKg: 1240, rollStiffness: 1.14, accelRate: 17.8, climbTorque: 78, stability: 90, turnRate: 1.16 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.12, exhaustBassDb: 1.5, midPresenceDb: 1.7, turboWhine: 0.16, idleRumble: 0.56 },
+    physics: { maxSpeedKmh: 178, accelForce: 18.2, hillClimbTorque: 78, brakeForce: 41.0, maxSteerAngle: 0.68, driftFactor: 0.83, massKg: 1235, suspensionRoll: 0.62, rollStiffness: 1.613, accelRate: 18.2, climbTorque: 78, stability: 91, turnRate: 1.17 },
   },
   {
     id: 'corolla_new',
@@ -1091,7 +1147,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSpoiler: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 180, accelForce: 18.6, hillClimbTorque: 81, brakeForce: 41.0, maxSteerAngle: 0.69, driftFactor: 0.84, massKg: 1320, rollStiffness: 1.22, accelRate: 18.6, climbTorque: 81, stability: 93, turnRate: 1.18 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.18, exhaustBassDb: 1.9, midPresenceDb: 0.9, turboWhine: 0.3, idleRumble: 0.48 },
+    physics: { maxSpeedKmh: 185, accelForce: 19.1, hillClimbTorque: 81, brakeForce: 42.2, maxSteerAngle: 0.7, driftFactor: 0.85, massKg: 1325, suspensionRoll: 0.54, rollStiffness: 1.852, accelRate: 19.1, climbTorque: 81, stability: 94, turnRate: 1.2 },
   },
   {
     id: 'camry_old',
@@ -1128,7 +1186,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'wide_led',
     hasFogLights: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 176, accelForce: 18.0, hillClimbTorque: 82, brakeForce: 39.5, maxSteerAngle: 0.66, driftFactor: 0.82, massKg: 1460, rollStiffness: 1.12, accelRate: 18.0, climbTorque: 82, stability: 91, turnRate: 1.12 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.02, exhaustBassDb: 3.6, midPresenceDb: 1.3, turboWhine: 0.22, idleRumble: 0.67 },
+    physics: { maxSpeedKmh: 181, accelForce: 18.5, hillClimbTorque: 83, brakeForce: 40.4, maxSteerAngle: 0.66, driftFactor: 0.84, massKg: 1465, suspensionRoll: 0.64, rollStiffness: 1.562, accelRate: 18.5, climbTorque: 83, stability: 91, turnRate: 1.13 },
   },
   {
     id: 'echo_yaris',
@@ -1165,7 +1225,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'vertical_split',
     hasRearWiper: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 160, accelForce: 17.0, hillClimbTorque: 72, brakeForce: 40.5, maxSteerAngle: 0.73, driftFactor: 0.78, massKg: 1010, rollStiffness: 1.04, accelRate: 17.0, climbTorque: 72, stability: 87, turnRate: 1.24 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.23, exhaustBassDb: 0.4, midPresenceDb: 3.1, turboWhine: 0.08, idleRumble: 0.52 },
+    physics: { maxSpeedKmh: 170, accelForce: 17.4, hillClimbTorque: 72, brakeForce: 41.2, maxSteerAngle: 0.75, driftFactor: 0.79, massKg: 995, suspensionRoll: 0.72, rollStiffness: 1.389, accelRate: 17.4, climbTorque: 72, stability: 87, turnRate: 1.26 },
   },
   {
     id: 'accent_old',
@@ -1204,7 +1266,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasTaxiSign: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 164, accelForce: 17.4, hillClimbTorque: 73, brakeForce: 39.5, maxSteerAngle: 0.7, driftFactor: 0.8, massKg: 1080, rollStiffness: 1.06, accelRate: 17.4, climbTorque: 73, stability: 88, turnRate: 1.18 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.2, exhaustBassDb: 0.9, midPresenceDb: 2.5, turboWhine: 0.12, idleRumble: 0.58 },
+    physics: { maxSpeedKmh: 172, accelForce: 17.8, hillClimbTorque: 73, brakeForce: 40.0, maxSteerAngle: 0.71, driftFactor: 0.81, massKg: 1075, suspensionRoll: 0.7, rollStiffness: 1.429, accelRate: 17.8, climbTorque: 73, stability: 88, turnRate: 1.2 },
   },
   {
     id: 'elantra_new',
@@ -1242,7 +1306,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSpoiler: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 182, accelForce: 18.8, hillClimbTorque: 82, brakeForce: 41.5, maxSteerAngle: 0.69, driftFactor: 0.84, massKg: 1290, rollStiffness: 1.24, accelRate: 18.8, climbTorque: 82, stability: 94, turnRate: 1.18 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.15, exhaustBassDb: 2.3, midPresenceDb: 1.1, turboWhine: 0.38, idleRumble: 0.46 },
+    physics: { maxSpeedKmh: 188, accelForce: 19.6, hillClimbTorque: 82, brakeForce: 42.8, maxSteerAngle: 0.7, driftFactor: 0.86, massKg: 1295, suspensionRoll: 0.52, rollStiffness: 1.923, accelRate: 19.6, climbTorque: 82, stability: 95, turnRate: 1.21 },
   },
   {
     id: 'sunny_old',
@@ -1278,7 +1344,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'split_classic',
     tailStyle: 'horizontal_split',
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 160, accelForce: 16.6, hillClimbTorque: 73, brakeForce: 38.5, maxSteerAngle: 0.68, driftFactor: 0.78, massKg: 1110, rollStiffness: 1.04, accelRate: 16.6, climbTorque: 73, stability: 87, turnRate: 1.14 },
+    specialAbility: 'sport_boost',
+    audioSignature: { basePitch: 1.14, exhaustBassDb: 1.3, midPresenceDb: 3.4, turboWhine: 0.07, idleRumble: 0.64 },
+    physics: { maxSpeedKmh: 170, accelForce: 16.9, hillClimbTorque: 73, brakeForce: 39.0, maxSteerAngle: 0.68, driftFactor: 0.77, massKg: 1125, suspensionRoll: 0.73, rollStiffness: 1.37, accelRate: 16.9, climbTorque: 73, stability: 86, turnRate: 1.15 },
   },
 
   // =========================================================================
@@ -1320,7 +1388,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'bumper_truck',
     hasBedRailings: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 106, accelForce: 8.4, hillClimbTorque: 90, brakeForce: 27.5, maxSteerAngle: 0.54, driftFactor: 0.38, massKg: 6500, rollStiffness: 0.84, accelRate: 8.4, climbTorque: 90, stability: 82, turnRate: 0.78 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.92, exhaustBassDb: 5.6, midPresenceDb: 2.2, turboWhine: 0.48, idleRumble: 0.89 },
+    physics: { maxSpeedKmh: 98, accelForce: 7.9, hillClimbTorque: 91, brakeForce: 26.8, maxSteerAngle: 0.54, driftFactor: 0.36, massKg: 6500, suspensionRoll: 0.9, rollStiffness: 1.111, accelRate: 7.9, climbTorque: 91, stability: 82, turnRate: 0.77 },
   },
   {
     id: 'water_tanker_small',
@@ -1358,7 +1428,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'heavy_truck',
     tailStyle: 'bumper_truck',
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 100, accelForce: 7.6, hillClimbTorque: 92, brakeForce: 26.8, maxSteerAngle: 0.52, driftFactor: 0.34, massKg: 7800, rollStiffness: 0.86, accelRate: 7.6, climbTorque: 92, stability: 84, turnRate: 0.75 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.88, exhaustBassDb: 6.3, midPresenceDb: 1.7, turboWhine: 0.58, idleRumble: 0.92 },
+    physics: { maxSpeedKmh: 93, accelForce: 7.1, hillClimbTorque: 93, brakeForce: 25.8, maxSteerAngle: 0.52, driftFactor: 0.32, massKg: 7900, suspensionRoll: 0.93, rollStiffness: 1.075, accelRate: 7.1, climbTorque: 93, stability: 84, turnRate: 0.74 },
   },
   {
     id: 'water_tanker_big',
@@ -1397,7 +1469,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'bumper_truck',
     hasTruckNose: true,
     trafficWeight: 4,
-    physics: { maxSpeedKmh: 92, accelForce: 6.4, hillClimbTorque: 98, brakeForce: 25.8, maxSteerAngle: 0.48, driftFactor: 0.28, massKg: 12000, rollStiffness: 0.92, accelRate: 6.4, climbTorque: 98, stability: 88, turnRate: 0.68 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.81, exhaustBassDb: 7.5, midPresenceDb: 1.1, turboWhine: 0.84, idleRumble: 0.98 },
+    physics: { maxSpeedKmh: 86, accelForce: 5.6, hillClimbTorque: 98, brakeForce: 24.4, maxSteerAngle: 0.47, driftFactor: 0.25, massKg: 12000, suspensionRoll: 0.96, rollStiffness: 1.042, accelRate: 5.6, climbTorque: 98, stability: 88, turnRate: 0.66 },
   },
   {
     id: 'dump_truck',
@@ -1434,7 +1508,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'heavy_truck',
     tailStyle: 'bumper_truck',
     trafficWeight: 4,
-    physics: { maxSpeedKmh: 90, accelForce: 6.8, hillClimbTorque: 96, brakeForce: 26.2, maxSteerAngle: 0.49, driftFactor: 0.3, massKg: 10500, rollStiffness: 0.9, accelRate: 6.8, climbTorque: 96, stability: 86, turnRate: 0.7 },
+    specialAbility: 'heavy_air_brake',
+    audioSignature: { basePitch: 0.84, exhaustBassDb: 7.0, midPresenceDb: 2.0, turboWhine: 0.74, idleRumble: 0.95 },
+    physics: { maxSpeedKmh: 88, accelForce: 6.2, hillClimbTorque: 96, brakeForce: 25.0, maxSteerAngle: 0.49, driftFactor: 0.28, massKg: 10600, suspensionRoll: 0.94, rollStiffness: 1.064, accelRate: 6.2, climbTorque: 96, stability: 86, turnRate: 0.69 },
   },
   {
     id: 'ambulance_ye',
@@ -1476,7 +1552,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRedCrescent: true,
     hasSlidingDoorRail: true,
     trafficWeight: 3,
-    physics: { maxSpeedKmh: 148, accelForce: 14.4, hillClimbTorque: 88, brakeForce: 34.0, maxSteerAngle: 0.61, driftFactor: 0.56, massKg: 2900, rollStiffness: 0.8, accelRate: 14.4, climbTorque: 88, stability: 86, turnRate: 0.96 },
+    specialAbility: 'siren',
+    audioSignature: { basePitch: 1.05, exhaustBassDb: 4.3, midPresenceDb: 1.4, turboWhine: 0.62, idleRumble: 0.73 },
+    physics: { maxSpeedKmh: 156, accelForce: 15.6, hillClimbTorque: 89, brakeForce: 36.2, maxSteerAngle: 0.62, driftFactor: 0.59, massKg: 2880, suspensionRoll: 0.88, rollStiffness: 1.136, accelRate: 15.6, climbTorque: 89, stability: 87, turnRate: 0.98 },
   },
   {
     id: 'police_traffic',
@@ -1517,7 +1595,9 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasLightbar: 'police',
     hasPushbar: true,
     trafficWeight: 3,
-    physics: { maxSpeedKmh: 185, accelForce: 19.4, hillClimbTorque: 86, brakeForce: 42.0, maxSteerAngle: 0.7, driftFactor: 0.88, massKg: 1520, rollStiffness: 1.25, accelRate: 19.4, climbTorque: 86, stability: 95, turnRate: 1.2 },
+    specialAbility: 'siren',
+    audioSignature: { basePitch: 1.08, exhaustBassDb: 3.8, midPresenceDb: 2.1, turboWhine: 0.46, idleRumble: 0.54 },
+    physics: { maxSpeedKmh: 190, accelForce: 20.2, hillClimbTorque: 87, brakeForce: 43.5, maxSteerAngle: 0.71, driftFactor: 0.89, massKg: 1510, suspensionRoll: 0.48, rollStiffness: 2.083, accelRate: 20.2, climbTorque: 87, stability: 96, turnRate: 1.22 },
   },
 ];
 

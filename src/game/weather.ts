@@ -6,16 +6,17 @@ export type WeatherId = 'sunset' | 'night' | 'morning' | 'rain';
 
 const WEATHER_ORDER: WeatherId[] = ['sunset', 'night', 'morning', 'rain'];
 
+// Clean 1-word + icon labels (ZERO filler slogans!)
 const WEATHER_LABELS_AR: Record<WeatherId, string> = {
-  sunset: 'غروب إب',
-  night: 'ليل وكشافات',
-  morning: 'صباح إب',
-  rain: 'مطر خفيف',
+  sunset: '🌅 غروب',
+  night: '🌙 ليل',
+  morning: '☀️ نهار',
+  rain: '🌧️ مطر',
 };
 
 export class WeatherSystem {
-  current: WeatherId = 'sunset'; // Default: Golden Ibb Sunset (غروب إب الذهبي)
-  lampLightEnergy = 12;
+  current: WeatherId = 'sunset';
+  lampLightEnergy = 14;
 
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
@@ -33,38 +34,58 @@ export class WeatherSystem {
     this.sunLight.position.set(120, 48, -90);
     scene.add(this.sunLight);
 
-    // Lightweight vertical gradient sky dome (ultra-cheap on mobile WebGL!)
+    // Atmospheric Sky Dome Shader with soft glowing Sun/Moon disc & horizon scattering band!
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x283a66) },
-        horizonColor: { value: new THREE.Color(0xe68446) },
-        bottomColor: { value: new THREE.Color(0x4b3428) },
+        topColor: { value: new THREE.Color(0x23447c) },
+        midColor: { value: new THREE.Color(0x885c74) },
+        horizonColor: { value: new THREE.Color(0xf6a45c) },
+        bottomColor: { value: new THREE.Color(0x2c4224) },
+        sunDir: { value: new THREE.Vector3(0.68, 0.24, -0.68).normalize() },
+        sunColor: { value: new THREE.Color(0xffe6a8) },
+        sunIntensity: { value: 1.0 },
       },
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vDir;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = normalize(position);
+          vDir = normalize(position);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
         uniform vec3 topColor;
+        uniform vec3 midColor;
         uniform vec3 horizonColor;
         uniform vec3 bottomColor;
-        varying vec3 vWorldPos;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
+        uniform float sunIntensity;
+        varying vec3 vDir;
         void main() {
-          float h = vWorldPos.y;
-          vec3 col = h >= 0.0
-            ? mix(horizonColor, topColor, pow(clamp(h, 0.0, 1.0), 0.55))
-            : mix(horizonColor, bottomColor, pow(clamp(-h, 0.0, 1.0), 0.6));
+          vec3 d = normalize(vDir);
+          float h = d.y;
+          vec3 col;
+          if (h >= 0.0) {
+            float t1 = smoothstep(0.0, 0.26, h);
+            float t2 = pow(clamp((h - 0.12) / 0.88, 0.0, 1.0), 0.72);
+            col = mix(horizonColor, midColor, t1);
+            col = mix(col, topColor, t2);
+          } else {
+            col = mix(horizonColor, bottomColor, pow(clamp(-h, 0.0, 1.0), 0.55));
+          }
+          // Soft Sun/Moon disc + atmospheric horizon halo
+          float sunDot = max(dot(d, normalize(sunDir)), 0.0);
+          float halo = pow(sunDot, 7.0) * 0.32 * sunIntensity;
+          float core = smoothstep(0.9965, 0.9994, sunDot) * 0.92 * sunIntensity;
+          col += sunColor * (halo + core);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(950, 16, 12), this.skyMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(950, 20, 14), this.skyMat);
     scene.add(this.skyDome);
 
     // Lightweight Rain Streaks (visible only in 'rain' mode)
@@ -82,7 +103,7 @@ export class WeatherSystem {
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
-    const rainMat = new THREE.LineBasicMaterial({ color: 0xc5daf0, transparent: true, opacity: 0.42 });
+    const rainMat = new THREE.LineBasicMaterial({ color: 0xc8dff4, transparent: true, opacity: 0.44 });
     this.rainLines = new THREE.LineSegments(rainGeo, rainMat);
     this.rainLines.visible = false;
     this.rainLines.frustumCulled = false;
@@ -94,73 +115,88 @@ export class WeatherSystem {
     const isRain = id === 'rain';
     this.rainLines.visible = isRain;
 
-    // Glossy wet asphalt during rain
-    world.asphaltMat.roughness = isRain ? 0.28 : 0.86;
-    world.asphaltMat.metalness = isRain ? 0.18 : 0.04;
-    world.asphaltMat.color.setHex(isRain ? 0x9aa4b0 : 0xffffff);
+    // Glossy wet asphalt sheen during rain vs natural dry asphalt
+    world.asphaltMat.roughness = isRain ? 0.18 : 0.84;
+    world.asphaltMat.metalness = isRain ? 0.24 : 0.05;
+    world.asphaltMat.color.setHex(isRain ? 0x8f9dad : 0xffffff);
 
     if (id === 'sunset') {
-      // Default: Golden Ibb Sunset over lush green highland terraces!
-      this.skyMat.uniforms.topColor.value.setHex(0x32558a);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xf2a866);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x344a2a);
-      this.scene.fog = new THREE.FogExp2(0xd8a87a, 0.00145);
+      this.skyMat.uniforms.topColor.value.setHex(0x23447c);
+      this.skyMat.uniforms.midColor.value.setHex(0x9a6370);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xf6a65d);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x2c4224);
+      this.skyMat.uniforms.sunDir.value.set(0.68, 0.22, -0.68).normalize();
+      this.skyMat.uniforms.sunColor.value.setHex(0xffe4a0);
+      this.skyMat.uniforms.sunIntensity.value = 1.05;
+      this.scene.fog = new THREE.FogExp2(0xdca87c, 0.00135);
       this.hemiLight.color.setHex(0xffe5c8);
-      this.hemiLight.groundColor.setHex(0x2f5428);
+      this.hemiLight.groundColor.setHex(0x2c5226);
       this.hemiLight.intensity = 1.15;
       this.sunLight.color.setHex(0xffc988);
-      this.sunLight.intensity = 2.0;
-      this.sunLight.position.set(140, 62, -95);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.52));
+      this.sunLight.intensity = 2.05;
+      this.sunLight.position.set(140, 56, -95);
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.50));
       world.lampBulbMat.emissiveIntensity = 1.6;
-      this.lampLightEnergy = 10;
+      this.lampLightEnergy = 12;
       player.setHeadlights(true, false);
     } else if (id === 'night') {
-      // Clear, inviting dark Yemeni Night with prominent headlights, streetlights & glowing windows!
-      this.skyMat.uniforms.topColor.value.setHex(0x060b18);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x131d36);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x080c14);
-      this.scene.fog = new THREE.FogExp2(0x10182b, 0.0024);
-      this.hemiLight.color.setHex(0x506896);
-      this.hemiLight.groundColor.setHex(0x101a16);
-      this.hemiLight.intensity = 0.36;
-      this.sunLight.color.setHex(0x7d9bd6);
-      this.sunLight.intensity = 0.38;
+      // Deep clear Yemeni mountain night: strong real headlights + warm streetlamp pools + glowing windows!
+      this.skyMat.uniforms.topColor.value.setHex(0x040814);
+      this.skyMat.uniforms.midColor.value.setHex(0x0b1328);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x16223e);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x070b12);
+      this.skyMat.uniforms.sunDir.value.set(-0.52, 0.58, 0.62).normalize();
+      this.skyMat.uniforms.sunColor.value.setHex(0xc8dcff);
+      this.skyMat.uniforms.sunIntensity.value = 0.52;
+      this.scene.fog = new THREE.FogExp2(0x0d1526, 0.0021);
+      this.hemiLight.color.setHex(0x466094);
+      this.hemiLight.groundColor.setHex(0x0d1614);
+      this.hemiLight.intensity = 0.34;
+      this.sunLight.color.setHex(0x7c9ad8);
+      this.sunLight.intensity = 0.32;
       this.sunLight.position.set(-90, 95, 80);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.95));
-      world.lampBulbMat.emissiveIntensity = 3.8;
-      this.lampLightEnergy = 28;
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 2.2));
+      world.lampBulbMat.emissiveIntensity = 4.4;
+      this.lampLightEnergy = 42;
       player.setHeadlights(true, true);
     } else if (id === 'morning') {
-      this.skyMat.uniforms.topColor.value.setHex(0x2c74c8);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xc2e2f8);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x3a6432);
-      this.scene.fog = new THREE.FogExp2(0xc0dcf0, 0.0014);
+      this.skyMat.uniforms.topColor.value.setHex(0x236ec8);
+      this.skyMat.uniforms.midColor.value.setHex(0x6eb3ea);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xcce8fa);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x36602e);
+      this.skyMat.uniforms.sunDir.value.set(0.45, 0.78, 0.42).normalize();
+      this.skyMat.uniforms.sunColor.value.setHex(0xfffbe6);
+      this.skyMat.uniforms.sunIntensity.value = 0.95;
+      this.scene.fog = new THREE.FogExp2(0xc4dff2, 0.00125);
       this.hemiLight.color.setHex(0xdcf0ff);
       this.hemiLight.groundColor.setHex(0x325e2c);
-      this.hemiLight.intensity = 0.95;
+      this.hemiLight.intensity = 0.98;
       this.sunLight.color.setHex(0xfff6e2);
-      this.sunLight.intensity = 1.95;
+      this.sunLight.intensity = 2.0;
       this.sunLight.position.set(85, 130, 65);
       world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.05));
       world.lampBulbMat.emissiveIntensity = 0.15;
       this.lampLightEnergy = 0;
       player.setHeadlights(false, false);
     } else {
-      // Light Ibb Mountain Rain (مطر خفيف)
-      this.skyMat.uniforms.topColor.value.setHex(0x3d5163);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x7a8e9c);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x2c422c);
-      this.scene.fog = new THREE.FogExp2(0x748794, 0.0032);
+      // Mountain Rain with wet glossy asphalt & misty ridges
+      this.skyMat.uniforms.topColor.value.setHex(0x334656);
+      this.skyMat.uniforms.midColor.value.setHex(0x556878);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x8094a2);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x243826);
+      this.skyMat.uniforms.sunDir.value.set(0.3, 0.7, -0.4).normalize();
+      this.skyMat.uniforms.sunColor.value.setHex(0xd0dce6);
+      this.skyMat.uniforms.sunIntensity.value = 0.25;
+      this.scene.fog = new THREE.FogExp2(0x738694, 0.0029);
       this.hemiLight.color.setHex(0xaec4d4);
-      this.hemiLight.groundColor.setHex(0x284028);
+      this.hemiLight.groundColor.setHex(0x243a24);
       this.hemiLight.intensity = 0.78;
       this.sunLight.color.setHex(0xd4e2f0);
-      this.sunLight.intensity = 1.1;
+      this.sunLight.intensity = 1.05;
       this.sunLight.position.set(45, 110, -40);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.85));
-      world.lampBulbMat.emissiveIntensity = 2.2;
-      this.lampLightEnergy = 12;
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.95));
+      world.lampBulbMat.emissiveIntensity = 2.4;
+      this.lampLightEnergy = 18;
       player.setHeadlights(true, false);
     }
 

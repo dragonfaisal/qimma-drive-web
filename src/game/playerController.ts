@@ -23,7 +23,7 @@ export class PlayerController {
   vehicle: BuiltVehicle;
   readonly pos = new THREE.Vector3();
   yaw = 0;       // Heading yaw (nose direction): forward is (-sin(yaw), 0, -cos(yaw))
-  velYaw = 0;    // Velocity travel yaw (decoupled from heading during drift!)
+  velYaw = 0;    // Velocity travel yaw (smoothly decoupled during drift & recovery!)
   speed = 0;     // m/s (positive forward, negative reverse)
   steerAngle = 0;
   wheelSpin = 0;
@@ -37,6 +37,10 @@ export class PlayerController {
   cameraMode: CameraMode = 'chase';
   roadIndex = 0;
   lastProjection: RoadProjection;
+
+  // Class special ability state (4x4 Low-Range / Emergency Siren / Sport Boost)
+  specialActive = false;
+  private strobePhase = 0;
 
   // Repair zone state
   isInRepairZone = false;
@@ -55,6 +59,11 @@ export class PlayerController {
   private brakingFromForward = false;
   private brakeStoppedHoldSec = 0;
 
+  // v8-web Smooth Damped Drift Physics (ZERO snap-back "كت"!)
+  private yawAngVel = 0;        // Damped angular velocity of heading (rad/s)
+  private rearGripState = 1.0;  // 0.0 = drifting low grip, 1.0 = full normal rear grip (recovers in ~0.85s!)
+  private camYawSpringVel = 0;  // Second-order spring velocity for chase cam yaw lag
+
   // Headlight state remembered across garage vehicle swaps
   private lastHeadlightsOn = true;
   private lastStrongNight = false;
@@ -66,11 +75,13 @@ export class PlayerController {
   private lastOrbitX = 0;
   private lastOrbitY = 0;
 
-  // Expressive Suspension Pitch & Roll + Camera Shake
+  // Expressive Suspension Pitch, Roll & Collision Body Shake + Camera Shake
   private throttleSmooth = 0;
   private bodyPitch = 0;
   private bodyRoll = 0;
   private brakeDiveImpulse = 0;
+  private bodyShakeAmp = 0;
+  private bodyShakePhase = 0;
   private camYawLag = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -91,6 +102,7 @@ export class PlayerController {
   onRefuelToast?: (msg: string) => void;
   onImpact?: (speedKmh: number) => void;
   onRepair?: (msg: string) => void;
+  onSpecialChange?: (active: boolean, ability: string) => void;
 
   constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'shas_new') {
     const validKind: VehicleKind = VEHICLE_MAP[initialKind] ? initialKind : 'shas_new';
@@ -124,32 +136,59 @@ export class PlayerController {
     this.effects = fx;
   }
 
+  /** Toggle class-specific feature: 4x4 Low-Range (Shas/SUVs), Emergency Siren (Police/Ambulance), Sport Mode (Sedans) */
+  toggleSpecial(): boolean {
+    const ab = this.vehicle.spec.specialAbility;
+    if (ab === 'agile_city' || ab === 'heavy_air_brake') {
+      this.specialActive = false;
+      return false;
+    }
+    this.specialActive = !this.specialActive;
+    if (!this.specialActive && this.vehicle.strobeLight) {
+      this.vehicle.strobeLight.intensity = 0;
+    }
+    this.onSpecialChange?.(this.specialActive, ab);
+    return this.specialActive;
+  }
+
+  getSpecialButtonMeta(): { visible: boolean; label: string; active: boolean } {
+    const ab = this.vehicle.spec.specialAbility;
+    if (ab === 'siren') return { visible: true, label: this.specialActive ? '🚨 سفتي (يعمل)' : '🚨 سفتي', active: this.specialActive };
+    if (ab === '4x4_low') return { visible: true, label: this.specialActive ? '⛰️ دبل 4x4 (فعّال)' : '⛰️ دبل 4x4', active: this.specialActive };
+    if (ab === 'sport_boost') return { visible: true, label: this.specialActive ? '⚡ سبورت (فعّال)' : '⚡ سبورت', active: this.specialActive };
+    return { visible: false, label: '', active: false };
+  }
+
   /** Called directly on pointerdown/keydown for true 0ms brake engagement (lights + nose-dive + initial caliper bite)! */
   onBrakeImmediate(): void {
-    this.vehicle.brakeLightMat.emissiveIntensity = 4.5;
+    this.vehicle.brakeLightMat.emissiveIntensity = 4.6;
+    if (this.vehicle.taillightPoolMat && this.lastStrongNight) {
+      this.vehicle.taillightPoolMat.opacity = 0.88;
+    }
     if (this.speed > 0.55) {
       this.brakingFromForward = true;
       this.brakeStoppedHoldSec = 0;
       const phys = this.vehicle.spec.physics;
-      // Instant hydraulic caliper bite proportional to vehicle brakeForce (0ms response!)
       const instantBiteMs = Math.min(this.speed, phys.brakeForce * 0.032);
       this.speed = Math.max(0, this.speed - instantBiteMs);
-      this.brakeDiveImpulse = Math.min(0.055, (this.getSpeedKmh() / 90) * 0.045);
+      this.brakeDiveImpulse = Math.min(0.052, (this.getSpeedKmh() / 90) * 0.042);
     }
   }
 
-  /** Instant Garage Swap: switches player to any of the 34 Yemeni vehicles & adapts camera + physics! */
+  /** Instant Garage Swap: switches player to any of the 34 Yemeni vehicles & adapts camera + physics + special ability! */
   setVehicle(kind: VehicleKind, scene: THREE.Scene): BuiltVehicle {
     const targetKind: VehicleKind = VEHICLE_MAP[kind] ? kind : 'shas_new';
     const oldRoot = this.vehicle.root;
     scene.remove(oldRoot);
 
+    this.specialActive = false;
     this.vehicle = createVehicleInstance(targetKind, null, true, false);
     scene.add(this.vehicle.root);
     this.setHeadlights(this.lastHeadlightsOn, this.lastStrongNight);
     this.syncTransform(this.roadPitchSmooth);
     this.vehicle.setWheelTransform(this.wheelSpin, this.steerAngle * 0.72);
     this.initializedCam = false;
+    this.onSpecialChange?.(false, this.vehicle.spec.specialAbility);
     return this.vehicle;
   }
 
@@ -159,6 +198,9 @@ export class PlayerController {
     this.lastCheckPos.copy(this.pos);
     this.yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
     this.velYaw = this.yaw;
+    this.yawAngVel = 0;
+    this.rearGripState = 1.0;
+    this.camYawSpringVel = 0;
     this.speed = 0;
     this.steerAngle = 0;
     this.throttleSmooth = 0;
@@ -171,6 +213,7 @@ export class PlayerController {
     this.bodyPitch = 0;
     this.bodyRoll = 0;
     this.brakeDiveImpulse = 0;
+    this.bodyShakeAmp = 0;
     this.camYawLag = 0;
     this.camShakeAmp = 0;
     this.stuck = false;
@@ -197,28 +240,37 @@ export class PlayerController {
   setHeadlights(on: boolean, strongNight: boolean): void {
     this.lastHeadlightsOn = on;
     this.lastStrongNight = strongNight;
-    this.vehicle.headlightMat.emissiveIntensity = on ? (strongNight ? 3.8 : 1.9) : 0.55;
-    const spotIntensity = on ? (strongNight ? 28 : 8) : 0;
+    this.vehicle.headlightMat.emissiveIntensity = on ? (strongNight ? 4.4 : 2.0) : 0.55;
+    // Powerful real dual SpotLights at night (95 intensity, 108m reach!)
+    const spotIntensity = on ? (strongNight ? 95 : 14) : 0;
     if (this.vehicle.spotLight) this.vehicle.spotLight.intensity = spotIntensity;
     if (this.vehicle.spotLightL) this.vehicle.spotLightL.intensity = spotIntensity;
     if (this.vehicle.beamGroup) {
-      this.vehicle.beamGroup.visible = on && strongNight;
+      // Show ground-projected headlight & taillight asphalt pools at night (and lightly in rain/sunset)
+      this.vehicle.beamGroup.visible = on && (strongNight || this.lastHeadlightsOn);
+    }
+    if (this.vehicle.headlightPoolMat) {
+      this.vehicle.headlightPoolMat.opacity = on ? (strongNight ? 0.84 : 0.16) : 0.0;
+    }
+    if (this.vehicle.taillightPoolMat) {
+      this.vehicle.taillightPoolMat.opacity = on ? (strongNight ? 0.48 : 0.10) : 0.0;
     }
   }
 
   triggerCameraShake(intensity: number): void {
     this.camShakeAmp = Math.max(this.camShakeAmp, THREE.MathUtils.clamp(intensity, 0.08, 0.85));
+    this.bodyShakeAmp = Math.max(this.bodyShakeAmp, THREE.MathUtils.clamp(intensity * 0.065, 0.01, 0.055));
   }
 
-  /** Unified realistic collision feedback: sparks + camera shake + damage + impact audio */
+  /** Unified realistic collision feedback: sparks + camera shake + chassis jolt + damage + impact audio */
   registerCollisionImpact(impactSpeedKmh: number, contactWorldPos: THREE.Vector3, damageDelta: number): void {
     const strength = THREE.MathUtils.clamp(impactSpeedKmh / 85, 0.15, 1.0);
     this.damagePct = Math.min(100, this.damagePct + damageDelta);
-    if (impactSpeedKmh >= 16) {
+    if (impactSpeedKmh >= 14) {
       this.triggerCameraShake(strength * 0.72);
       this.onImpact?.(impactSpeedKmh);
     }
-    if (impactSpeedKmh >= 24) {
+    if (impactSpeedKmh >= 22) {
       this.effects?.emitSparks(contactWorldPos, strength);
     }
   }
@@ -231,9 +283,7 @@ export class PlayerController {
     this.repairCount++;
     this.refuelCooldown = 8;
     this.effects?.clearHoodSmoke();
-    const label = stationLabel
-      ? `🔧 ${stationLabel}: تم إصلاح السيارة (ضرر 0%) وتعبئة الوقود 100%!`
-      : '🔧 تم إصلاح السيارة بالكامل (ضرر 0% • وقود 100%) واختفى دخان الكبوت!';
+    const label = stationLabel ? `🔧 ${stationLabel}: تم الإصلاح والوقود` : '🔧 تم الإصلاح (ضرر 0%)';
     this.onRepair?.(label);
     this.onRefuelToast?.(label);
     return true;
@@ -241,6 +291,10 @@ export class PlayerController {
 
   getSpeedKmh(): number {
     return Math.abs(this.speed) * 3.6;
+  }
+
+  getRearGripState(): number {
+    return Number(this.rearGripState.toFixed(3));
   }
 
   getSuspensionState(): { bodyPitch: number; bodyRoll: number } {
@@ -253,10 +307,10 @@ export class PlayerController {
   getGearLabel(): string {
     if (this.speed < -0.5) return 'R';
     const kmh = this.getSpeedKmh();
-    if (kmh < 26) return 'D1';
-    if (kmh < 56) return 'D2';
-    if (kmh < 90) return 'D3';
-    if (kmh < 126) return 'D4';
+    if (kmh < 28) return 'D1';
+    if (kmh < 60) return 'D2';
+    if (kmh < 96) return 'D3';
+    if (kmh < 134) return 'D4';
     return 'D5';
   }
 
@@ -264,13 +318,13 @@ export class PlayerController {
     const kmh = this.getSpeedKmh();
     if (kmh < 1.5) return 0.14;
     if (this.speed < -0.5) return Math.min(0.75, 0.20 + (kmh / 34) * 0.55);
-    const maxSpd = Math.max(110, this.vehicle.spec.physics.maxSpeedKmh);
+    const maxSpd = Math.max(105, this.vehicle.spec.physics.maxSpeedKmh);
     const bands: [number, number][] = [
-      [0, 26],
-      [26, 56],
-      [56, 90],
-      [90, 126],
-      [126, Math.max(145, maxSpd)],
+      [0, 28],
+      [28, 60],
+      [60, 96],
+      [96, 134],
+      [134, Math.max(150, maxSpd)],
     ];
     let gearIdx = 0;
     for (let i = 0; i < bands.length; i++) {
@@ -279,7 +333,6 @@ export class PlayerController {
     const [lo, hi] = bands[gearIdx];
     const inGear = Math.max(0, Math.min(1, (kmh - lo) / Math.max(14, hi - lo)));
     const floorRpm = gearIdx === 0 ? 0.16 : 0.34;
-    // Slight RPM flare during active drift power-slide!
     const driftFlare = this.isDrifting ? 0.12 : 0;
     return Math.min(0.98, floorRpm + inGear * (0.86 - floorRpm) + gearIdx * 0.02 + driftFlare);
   }
@@ -292,25 +345,42 @@ export class PlayerController {
     const phys = this.vehicle.spec.physics;
     const spec = this.vehicle.spec;
 
-    // 1. Vehicle-differentiated throttle response (Dabab snappy, Water Tanker gradual heavy pull!)
-    const massAccelResp = THREE.MathUtils.clamp(2100 / phys.massKg, 0.42, 1.45);
+    // Emergency Strobe Lightbar animation for Police & Ambulance when siren is active!
+    if (this.vehicle.strobeLight) {
+      if (this.specialActive && spec.specialAbility === 'siren') {
+        this.strobePhase += cdt * 12;
+        const isRed = Math.sin(this.strobePhase) > 0;
+        this.vehicle.strobeLight.color.setHex(isRed ? 0xff1e2d : 0x1e6cff);
+        this.vehicle.strobeLight.intensity = 34;
+      } else {
+        this.vehicle.strobeLight.intensity = 0;
+      }
+    }
+
+    // 1. Strongly Differentiated Throttle Response + Class Special Ability Boosts!
+    const is4x4Low = this.specialActive && spec.specialAbility === '4x4_low';
+    const isSport = this.specialActive && spec.specialAbility === 'sport_boost';
+
+    const massAccelResp = THREE.MathUtils.clamp(2100 / phys.massKg, 0.36, 1.55);
     this.throttleSmooth = THREE.MathUtils.lerp(
       this.throttleSmooth,
       input.throttle,
-      Math.min(1, cdt * (7.5 * massAccelResp))
+      Math.min(1, cdt * (7.8 * massAccelResp * (isSport ? 1.18 : 1.0)))
     );
 
-    const maxFwd = phys.maxSpeedKmh / 3.6;
+    const maxFwd = (phys.maxSpeedKmh * (isSport ? 1.05 : 1.0)) / 3.6;
     const maxRev = -Math.min(10.5, maxFwd * 0.32);
 
     // Damage > 60% reduces engine torque by 15% as realistic warning!
     const damageTorqueMult = this.damagePct > 60 ? 0.85 : 1.0;
 
-    // Uphill Ba'dan mountain torque factor (Shas/Hilux/Tankers pull strong uphill!)
-    const uphillPenalty = Math.max(0, this.roadPitchSmooth) * Math.max(0.15, 1.18 - phys.hillClimbTorque / 100) * 14.5;
-    const baseAccel = Math.max(4.4, (phys.accelForce - uphillPenalty) * damageTorqueMult);
-    const accelRate = this.fuelPct > 0.2 ? baseAccel : 3.8;
-    const dragRate = 2.6 + (phys.massKg / 12000) * 0.9;
+    // Uphill Ba'dan mountain torque: 4x4 Low-Range locks climb torque so Shas/Hilux loses ZERO speed uphill!
+    const rawUphill = Math.max(0, this.roadPitchSmooth) * Math.max(0.10, 1.18 - phys.hillClimbTorque / 100) * 15.0;
+    const uphillPenalty = is4x4Low ? 0 : rawUphill;
+    const specialAccelMult = is4x4Low ? 1.16 : isSport ? 1.11 : 1.0;
+    const baseAccel = Math.max(3.8, (phys.accelForce * specialAccelMult - uphillPenalty) * damageTorqueMult);
+    const accelRate = this.fuelPct > 0.2 ? baseAccel : 3.6;
+    const dragRate = 2.4 + (phys.massKg / 12000) * 1.1;
 
     let accelFeel = 0;
     let hardBrakeSlip = 0;
@@ -325,43 +395,37 @@ export class PlayerController {
     }
 
     if (brakePressed) {
-      // ZERO ramp delay: full phys.brakeForce applies on Frame 1!
       if (this.speed > 0.55) {
-        // Forward speed > 2 km/h -> pure strong braking, NEVER crosses into reverse!
         this.brakingFromForward = true;
         this.brakeStoppedHoldSec = 0;
         const speedKmhBefore = this.getSpeedKmh();
         const highSpeedBite = speedKmhBefore >= 70 ? 1.10 : 1.0;
         this.speed = Math.max(0, this.speed - phys.brakeForce * highSpeedBite * cdt);
         accelFeel = -1.35;
-        // Hard-braking tire scrub ONLY >= 65 km/h
         hardBrakeSlip = speedKmhBefore >= 65 ? 0.72 : 0;
       } else if (this.speed >= -0.05) {
-        // Stopped (< 2 km/h): require 0.35s hold if coming straight from forward braking, OR immediate if released & pressed again
         if (this.brakingFromForward && this.brakeStoppedHoldSec < 0.35) {
           this.speed = 0;
           this.brakeStoppedHoldSec += cdt;
           accelFeel = -0.25;
         } else {
           this.brakingFromForward = false;
-          const revAccel = Math.max(5.5, phys.accelForce * 0.62);
+          const revAccel = Math.max(5.0, phys.accelForce * 0.60);
           this.speed = Math.max(maxRev, this.speed - revAccel * cdt);
           accelFeel = -0.45;
         }
       } else {
-        // Already reversing
-        const revAccel = Math.max(5.5, phys.accelForce * 0.62);
+        const revAccel = Math.max(5.0, phys.accelForce * 0.60);
         this.speed = Math.max(maxRev, this.speed - revAccel * cdt);
         accelFeel = -0.45;
       }
     } else if (this.throttleSmooth > 0.04) {
       if (this.speed < -0.2) {
-        // Instant brake out of reverse when pressing gas
         this.speed = Math.min(0, this.speed + phys.brakeForce * 0.9 * cdt);
         accelFeel = 0.85;
       } else {
         const speedFrac = Math.max(0, this.speed / maxFwd);
-        const taper = Math.max(0.18, 1 - speedFrac * 0.56);
+        const taper = Math.max(0.18, 1 - speedFrac * 0.54);
         this.speed = Math.min(maxFwd, this.speed + accelRate * taper * this.throttleSmooth * cdt);
         accelFeel = 1.05 * taper * this.throttleSmooth;
       }
@@ -374,22 +438,19 @@ export class PlayerController {
       }
     }
 
-    // Handbrake drag when pulled
     const speedKmh = this.getSpeedKmh();
     if (input.handbrake && this.speed > 0.4) {
-      // Gentle controlled speed bleed during drift (higher if going straight without throttle)
-      const hbDecel = input.throttle > 0.5 ? 3.8 : 11.5;
+      const hbDecel = input.throttle > 0.5 ? 3.2 : 10.8;
       this.speed = Math.max(0, this.speed - hbDecel * cdt);
-      if (input.throttle <= 0.5) accelFeel = Math.min(accelFeel, -0.65);
+      if (input.throttle <= 0.5) accelFeel = Math.min(accelFeel, -0.6);
     }
 
     // =========================================================================
-    // 3. SPEED-SENSITIVE DYNAMIC STEERING + PROFESSIONAL DRIFT SYSTEM (15°–32°)
+    // 3. SMOOTH DAMPED STEERING & DRIFT RECOVERY (ZERO SNAP-BACK "كت"!)
     // =========================================================================
     const speedRatio = Math.min(1, speedKmh / Math.max(100, phys.maxSpeedKmh));
-    // Smooth speed-sensitive max steer that stays agile on Ibb/Ba'dan curves at 55-95 km/h!
     const dynamicMaxSteer = THREE.MathUtils.lerp(phys.maxSteerAngle, phys.maxSteerAngle * 0.56, speedRatio * 0.82);
-    const steerLerp = Math.abs(input.steer) > 0.05 ? 10.5 : 13.5;
+    const steerLerp = Math.abs(input.steer) > 0.05 ? 9.8 : 8.2;
     this.steerAngle = THREE.MathUtils.lerp(
       this.steerAngle,
       input.steer * dynamicMaxSteer,
@@ -399,42 +460,59 @@ export class PlayerController {
     const turnGain = Math.min(1, Math.abs(this.speed) / 3.4);
     const dirSign = this.speed >= 0 ? 1 : -1;
 
-    const handbrakeActive = input.handbrake && this.speed > 5.5; // >= ~20 km/h forward
-    const driftBoost = handbrakeActive ? 1.0 + 0.68 * phys.driftFactor : 1.0;
+    const handbrakeActive = input.handbrake && this.speed > 5.5;
 
-    // Heading yaw update (nose turns crisply!)
-    this.yaw += this.steerAngle * (2.65 * phys.turnRate) * driftBoost * turnGain * dirSign * cdt;
+    // Smooth Rear Grip Recovery State:
+    // Drops cleanly on handbrake pull; recovers GRADUALLY over ~0.85 seconds on release (NEVER snaps back!)
+    if (handbrakeActive) {
+      this.rearGripState = Math.max(0.0, this.rearGripState - cdt * 4.8);
+    } else {
+      // 1.15/s recovery rate => takes ~0.87 seconds from 0.0 -> 1.0 (zero harsh snap-back!)
+      this.rearGripState = Math.min(1.0, this.rearGripState + cdt * 1.15);
+    }
 
-    // Velocity travel yaw vs heading yaw -> TRUE physical slip angle!
+    const driftInfluence = 1.0 - this.rearGripState;
+    const driftBoost = 1.0 + driftInfluence * 0.65 * phys.driftFactor;
+
+    // Damped Angular Velocity (inertia prevents harsh instant yaw cuts on button release!)
+    const targetYawVel = this.steerAngle * (2.65 * phys.turnRate) * driftBoost * turnGain * dirSign;
+    const yawDampRate = Math.abs(input.steer) > 0.05 ? 9.2 : (3.6 + this.rearGripState * 4.6);
+    this.yawAngVel = THREE.MathUtils.lerp(this.yawAngVel, targetYawVel, Math.min(1, cdt * yawDampRate));
+    this.yaw = wrapAngle(this.yaw + this.yawAngVel * cdt);
+
+    // Smooth Velocity-vs-Heading Rear Slip Physics
     if (Math.abs(this.speed) < 2.5 || this.speed < 0) {
       this.velYaw = this.yaw;
+      this.rearGripState = 1.0;
     } else {
       let slip = wrapAngle(this.yaw - this.velYaw);
 
-      // Kick tail out cleanly into 15°-32° drift zone when pulling handbrake + steering!
+      // Kick tail smoothly into 16°-30° drift angle while handbrake + steering are held
       if (handbrakeActive && Math.abs(input.steer) > 0.1) {
-        const targetSlip = Math.sign(input.steer) * THREE.MathUtils.lerp(0.28, 0.52, phys.driftFactor); // ~16°..30°
+        const targetSlip = Math.sign(input.steer) * THREE.MathUtils.lerp(0.28, 0.52, phys.driftFactor);
         const desiredVelYaw = wrapAngle(this.yaw - targetSlip);
         const kickDiff = wrapAngle(desiredVelYaw - this.velYaw);
-        this.velYaw = wrapAngle(this.velYaw + kickDiff * Math.min(1, cdt * 4.2));
+        this.velYaw = wrapAngle(this.velYaw + kickDiff * Math.min(1, cdt * 3.8));
         slip = wrapAngle(this.yaw - this.velYaw);
       }
 
-      // Lateral tire grip pulls velocity direction toward nose heading:
-      // High grip in normal driving -> snappy, planted cornering at 55-95 km/h;
-      // Reduced rear grip on handbrake -> smooth sustained drift slide!
-      const normalGrip = 8.8 + phys.stability * 0.045;
-      const driftGrip = THREE.MathUtils.lerp(4.4, 2.0, phys.driftFactor);
-      const gripRate = handbrakeActive ? driftGrip : normalGrip;
+      // Quadratic ease-in grip recovery: stays silky for the first 0.5s after release, then settles seamlessly!
+      const normalGrip = 6.6 + phys.stability * 0.032;
+      const driftGrip = THREE.MathUtils.lerp(3.0, 1.45, phys.driftFactor);
+      const gripEase = this.rearGripState * this.rearGripState;
+      const gripRate = THREE.MathUtils.lerp(driftGrip, normalGrip, gripEase);
 
-      this.velYaw = wrapAngle(this.velYaw + slip * Math.min(1, cdt * gripRate));
+      // Clamp maximum per-frame slip correction to avoid any sudden angular "snap"
+      const maxVelStep = cdt * (2.6 + gripEase * 3.0);
+      const velStep = THREE.MathUtils.clamp(slip * Math.min(1, cdt * gripRate), -maxVelStep, maxVelStep);
+      this.velYaw = wrapAngle(this.velYaw + velStep);
 
-      // Smart Counter-Steer Assist: prevents frustrating 180° spinouts by capping slip smoothly at ~32°!
-      const maxSlipRad = THREE.MathUtils.degToRad(handbrakeActive ? 32 : 18);
+      // Soft Counter-Steer Assist (caps extreme slip gracefully without sudden jump)
+      const maxSlipRad = THREE.MathUtils.degToRad(32.5);
       const postSlip = wrapAngle(this.yaw - this.velYaw);
       if (Math.abs(postSlip) > maxSlipRad) {
-        const clampedSlip = Math.sign(postSlip) * maxSlipRad;
-        this.yaw = wrapAngle(this.velYaw + clampedSlip);
+        const excess = Math.abs(postSlip) - maxSlipRad;
+        this.yaw = wrapAngle(this.yaw - Math.sign(postSlip) * excess * Math.min(1, cdt * 10.0));
       }
     }
 
@@ -444,10 +522,9 @@ export class PlayerController {
       this.maxDriftAngleDeg = this.driftAngleDeg;
     }
 
-    const activeDrift = speedKmh >= 22 && (this.driftAngleDeg >= 10 || (handbrakeActive && Math.abs(input.steer) > 0.1));
+    const activeDrift = speedKmh >= 22 && (this.driftAngleDeg >= 9.5 || (handbrakeActive && Math.abs(input.steer) > 0.1));
     this.isDrifting = activeDrift;
 
-    // Tire slip intensity drives BOTH tire smoke/skids AND real skid audio (strictly 0.0 in normal driving!)
     let driftSlip = 0;
     if (activeDrift) {
       driftSlip = THREE.MathUtils.clamp((this.driftAngleDeg - 6) / 22, 0.35, 1.0);
@@ -457,7 +534,7 @@ export class PlayerController {
     this.tireSlipIntensity = Math.max(driftSlip, hardBrakeSlip);
     this.brakeIntensity = hardBrakeSlip;
 
-    // Advance along VELOCITY heading (velYaw) so vehicle genuinely slides sideways while drifting!
+    // Advance along VELOCITY heading (velYaw)
     const vfx = -Math.sin(this.velYaw);
     const vfz = -Math.cos(this.velYaw);
     this.pos.x += vfx * this.speed * cdt;
@@ -489,7 +566,8 @@ export class PlayerController {
       );
       const dYaw = wrapAngle(targetYaw - this.yaw);
       this.yaw = wrapAngle(this.yaw + THREE.MathUtils.clamp(dYaw, -0.42, 0.42) * Math.min(1, cdt * 9.0));
-      this.velYaw = wrapAngle(this.velYaw + wrapAngle(targetYaw - this.velYaw) * Math.min(1, cdt * 10.0));
+      this.velYaw = wrapAngle(this.velYaw + wrapAngle(targetYaw - this.velYaw) * Math.min(1, cdt * 9.5));
+      this.yawAngVel *= 0.4;
       fx = -Math.sin(this.yaw);
       fz = -Math.cos(this.yaw);
 
@@ -497,7 +575,6 @@ export class PlayerController {
       const nowMs = performance.now();
       if (kmhHit > 14 && nowMs - this.lastWallImpactAt > 360) {
         this.lastWallImpactAt = nowMs;
-        // Contact point on the scraping side of the vehicle
         const rx = Math.cos(this.yaw);
         const rz = -Math.sin(this.yaw);
         this._impactPos.set(
@@ -508,8 +585,7 @@ export class PlayerController {
         const massDamp = THREE.MathUtils.clamp(2200 / phys.massKg, 0.55, 1.35);
         const dmg = THREE.MathUtils.clamp((kmhHit / 18) * massDamp, 1.2, 16);
         this.registerCollisionImpact(kmhHit, this._impactPos, dmg);
-        // Realistic glancing rebound without ever stalling or sticking!
-        this.speed *= THREE.MathUtils.clamp(0.92 - (kmhHit / 420), 0.72, 0.92);
+        this.speed *= THREE.MathUtils.clamp(0.92 - kmhHit / 420, 0.72, 0.92);
       } else if (kmhHit > 6) {
         this.speed *= 0.96;
       }
@@ -544,7 +620,7 @@ export class PlayerController {
     this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetY, Math.min(1, cdt * 18));
 
     // =========================================================================
-    // 5. WORKSHOP & FUEL REPAIR ZONES (AUTO-REPAIR WHEN SLOWING/STOPPING INSIDE!)
+    // 5. WORKSHOP & FUEL REPAIR ZONES
     // =========================================================================
     const nearestFuel = this.corridor.getNearestFuelStation(this.pos);
     this.nearestRepairName = nearestFuel.nameAr;
@@ -561,25 +637,39 @@ export class PlayerController {
     }
 
     // =========================================================================
-    // 6. LIVELY DECOUPLED SUSPENSION PITCH & ROLL (TIRES STAY PLANTED ON ASPHALT!)
+    // 6. LIVELY DECOUPLED SUSPENSION PITCH & ROLL + CHASSIS COLLISION JOLT
     // =========================================================================
-    // Positive bodyPitch = nose UP (squat on accel); Negative bodyPitch = nose DOWN (dive on instant brake!)
-    const suspFlex = THREE.MathUtils.clamp(1.0 / phys.rollStiffness, 0.72, 1.85);
-    const targetPitch = accelFeel * 0.036 * Math.min(1.35, suspFlex) - this.brakeDiveImpulse * 0.85;
-    // Lateral roll scales with steering + drift slip + inverse rollStiffness (Dabab visibly leans ~5.5°, Corolla stays flat ~2.5°!)
+    const suspFlex = THREE.MathUtils.clamp(phys.suspensionRoll, 0.45, 1.45);
+    const targetPitch = accelFeel * 0.036 * Math.min(1.3, suspFlex) - this.brakeDiveImpulse * 0.85;
     const slipRoll = wrapAngle(this.yaw - this.velYaw) * 0.14;
-    const targetRoll = -(this.steerAngle * turnGain * (0.095 + speedRatio * 0.055) + slipRoll) * suspFlex;
-    this.bodyPitch = THREE.MathUtils.lerp(this.bodyPitch, THREE.MathUtils.clamp(targetPitch, -0.072, 0.055), Math.min(1, cdt * 10.0));
-    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, THREE.MathUtils.clamp(targetRoll, -0.105, 0.105), Math.min(1, cdt * 8.5));
+    const targetRoll = -(this.steerAngle * turnGain * (0.092 + speedRatio * 0.052) + slipRoll) * suspFlex;
+    this.bodyPitch = THREE.MathUtils.lerp(this.bodyPitch, THREE.MathUtils.clamp(targetPitch, -0.072, 0.055), Math.min(1, cdt * 9.5));
+    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, THREE.MathUtils.clamp(targetRoll, -0.105, 0.105), Math.min(1, cdt * 8.0));
 
-    // Dynamic chase cam lag shows off drift side angle!
-    const slipCam = wrapAngle(this.velYaw - this.yaw) * 0.55;
-    this.camYawLag = THREE.MathUtils.lerp(this.camYawLag, -this.steerAngle * turnGain * 0.16 + slipCam, Math.min(1, cdt * 5.2));
+    if (this.bodyShakeAmp > 0.001) {
+      this.bodyShakePhase += cdt * 48;
+      this.bodyShakeAmp = Math.max(0, this.bodyShakeAmp - cdt * 0.16);
+    } else {
+      this.bodyShakeAmp = 0;
+    }
 
-    // Accurate wheel spin + front wheel steering + instant brake lights!
+    // Second-Order Spring-Damped Chase Camera Yaw Lag (silky smooth drift tracking, ZERO jerk!)
+    const desiredCamLag = -this.steerAngle * turnGain * 0.15 + wrapAngle(this.velYaw - this.yaw) * 0.62;
+    const springK = 26.0;
+    const springD = 10.2;
+    const springForce = (desiredCamLag - this.camYawLag) * springK - this.camYawSpringVel * springD;
+    this.camYawSpringVel += springForce * cdt;
+    this.camYawLag += this.camYawSpringVel * cdt;
+
+    // Accurate wheel spin + front steering + instant brake lights & red taillight asphalt pool!
     const wRadius = Math.max(0.24, spec.wheelRadius);
     this.wheelSpin += (this.speed / wRadius) * cdt;
-    this.vehicle.brakeLightMat.emissiveIntensity = brakePressed || input.handbrake ? 4.4 : 0.45;
+    const brakingVisual = brakePressed || input.handbrake;
+    this.vehicle.brakeLightMat.emissiveIntensity = brakingVisual ? 4.6 : 0.48;
+    if (this.vehicle.taillightPoolMat && this.lastHeadlightsOn) {
+      const targetTailOp = this.lastStrongNight ? (brakingVisual ? 0.90 : 0.48) : (brakingVisual ? 0.32 : 0.10);
+      this.vehicle.taillightPoolMat.opacity = THREE.MathUtils.lerp(this.vehicle.taillightPoolMat.opacity, targetTailOp, Math.min(1, cdt * 12));
+    }
     this.vehicle.setWheelTransform(this.wheelSpin, this.steerAngle * 0.76);
 
     const headingDotTangent = fx * proj.sample.tangent.x + fz * proj.sample.tangent.z;
@@ -593,7 +683,6 @@ export class PlayerController {
     if (this.effects) {
       const cosY = Math.cos(this.yaw);
       const sinY = Math.sin(this.yaw);
-      // Local (+x right, +z rear) -> World: wx = x*cosY + z*sinY, wz = -x*sinY + z*cosY
       if (this.tireSlipIntensity > 0.16 && Math.abs(this.speed) > 3.5) {
         const halfTrack = spec.width * 0.43;
         const rz = spec.rearAxleZ;
@@ -648,8 +737,9 @@ export class PlayerController {
     this.vehicle.root.position.copy(this.pos);
     this.vehicle.root.rotation.order = 'YXZ';
     this.vehicle.root.rotation.set(roadPitch, this.yaw, 0);
-    // Body pitches & rolls cleanly around wheel-hub height while tires stay flat on asphalt!
-    this.vehicle.bodyGroup.rotation.set(this.bodyPitch, 0, this.bodyRoll);
+    const joltRoll = Math.sin(this.bodyShakePhase) * this.bodyShakeAmp;
+    const joltPitch = Math.cos(this.bodyShakePhase * 1.3) * this.bodyShakeAmp * 0.6;
+    this.vehicle.bodyGroup.rotation.set(this.bodyPitch + joltPitch, 0, this.bodyRoll + joltRoll);
   }
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number): void {
@@ -659,7 +749,6 @@ export class PlayerController {
     const fz = -Math.cos(this.yaw);
     const spec = this.vehicle.spec;
 
-    // Decay realistic collision camera shake
     let shakeX = 0;
     let shakeY = 0;
     if (this.camShakeAmp > 0.004) {
@@ -720,7 +809,7 @@ export class PlayerController {
       this.camLook.copy(desiredLook);
       this.initializedCam = true;
     } else {
-      const alpha = Math.min(1, cdt * 8.5);
+      const alpha = Math.min(1, cdt * 7.8);
       this.camPos.lerp(desiredPos, alpha);
       this.camLook.lerp(desiredLook, alpha);
     }

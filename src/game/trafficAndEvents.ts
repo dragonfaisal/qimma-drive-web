@@ -8,6 +8,7 @@ import {
   VEHICLE_MAP,
   VehicleKind,
 } from './vehicleModels';
+import { VehicleHornType } from './vehicleCatalog';
 import { PlayerController } from './playerController';
 
 interface TrafficAgent {
@@ -16,8 +17,17 @@ interface TrafficAgent {
   direction: 1 | -1;
   speed: number;
   targetSpeed: number;
+  speedVariance: number;
   lateral: number;
   yieldTimer: number;
+  overtakeTimer: number;
+  overtakeOffset: number;
+  // v8-web Reactive Collision Physics (traffic shoves, brakes, stops briefly & honks!)
+  hitStopTimer: number;
+  knockSplineVel: number;
+  knockLatVel: number;
+  knockYawOffset: number;
+  honkCooldown: number;
   wheelSpin: number;
   isWedding?: boolean;
 }
@@ -25,34 +35,17 @@ interface TrafficAgent {
 interface StaticEvent {
   pos: THREE.Vector3;
   yaw: number;
+  roadIndex: number;
   bannerAr: string;
 }
 
-// Weighted Yemeni Ibb street traffic table (authentic distribution of Shas, Hilux, Damas, HiAce, Taxis, Tankers, Ambulance/Police!)
+// Weighted Yemeni Ibb street traffic table (authentic distribution across all 34 models!)
 const WEIGHTED_POOL: VehicleKind[] = [];
 for (const entry of VEHICLE_CATALOG) {
   for (let i = 0; i < entry.trafficWeight; i++) {
     WEIGHTED_POOL.push(entry.id);
   }
 }
-
-// Guaranteed varied initial showcase lineup on Ibb street (14 active pooled vehicles!)
-const INITIAL_STREET_FLEET: VehicleKind[] = [
-  'dabab_damas',
-  'hiace_2012',
-  'corolla_95_taxi',
-  'hilux_2010',
-  'water_tanker_small',
-  'shas_2000',
-  'dabab_suzuki',
-  'voxy_bus',
-  'echo_yaris',
-  'dyna_cargo',
-  'lc70_short',
-  'ambulance_ye',
-  'accent_old',
-  'police_traffic',
-];
 
 const _shadowDummy = new THREE.Object3D();
 
@@ -62,15 +55,23 @@ export class TrafficAndEvents {
   private weddingCars: TrafficAgent[] = [];
   private staticEvents: StaticEvent[] = [];
   private hazardTimer = 0;
-  private recycleCursor = 0;
   private shadowInstanced: THREE.InstancedMesh | null = null;
   private recycledPool = new Map<VehicleKind, BuiltVehicle[]>();
+
+  // Telemetry & dynamic randomization tracking
   trafficCollisionCount = 0;
+  trafficReactionCount = 0;
+  trafficAngryHornCount = 0;
+  spawnSignature = '';
+  weddingStartIdx = 0;
+  breakdownIndices: number[] = [];
+
+  onTrafficAngryHorn?: (hornType: VehicleHornType) => void;
 
   constructor(private corridor: Corridor, contactShadowTex?: THREE.Texture) {
     this.root.name = 'YemeniTrafficAndEvents';
-    this.buildTrafficPool();
-    this.buildLiveRoadEvents();
+    this.buildDynamicRandomTrafficPool();
+    this.buildDynamicRandomEvents();
     if (contactShadowTex) {
       this.initBatchedContactShadows(contactShadowTex);
     }
@@ -118,56 +119,79 @@ export class TrafficAndEvents {
     }
   }
 
-  private pickNextYemeniKind(): VehicleKind {
-    this.recycleCursor = (this.recycleCursor + 7) % WEIGHTED_POOL.length;
-    return WEIGHTED_POOL[this.recycleCursor];
+  private pickRandomYemeniKind(): VehicleKind {
+    return WEIGHTED_POOL[Math.floor(Math.random() * WEIGHTED_POOL.length)];
   }
 
-  private cruiseSpeedForKind(kind: VehicleKind): number {
+  private cruiseSpeedForKind(kind: VehicleKind, variance = 1.0): number {
     const maxKmh = VEHICLE_MAP[kind].physics.maxSpeedKmh;
-    return THREE.MathUtils.clamp((maxKmh * 0.36) / 3.6, 8.2, 14.5);
+    return THREE.MathUtils.clamp(((maxKmh * 0.34) / 3.6) * variance, 6.2, 16.5);
   }
 
-  private buildTrafficPool(): void {
+  /** Truly randomized Yemeni street traffic every run (varied models, spacing, speeds & lanes!) */
+  private buildDynamicRandomTrafficPool(): void {
     const n = this.corridor.points.length;
     const spawnBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
+    const poolCount = 14;
+    const sigParts: string[] = [];
 
-    // 14 active smart-pooled Yemeni vehicles distributed cleanly around the corridor!
-    for (let i = 0; i < INITIAL_STREET_FLEET.length; i++) {
-      const kind = INITIAL_STREET_FLEET[i];
-      const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+    for (let i = 0; i < poolCount; i++) {
+      const kind = this.pickRandomYemeniKind();
+      const dir: 1 | -1 = Math.random() > 0.48 ? 1 : -1;
       const rank = Math.floor(i / 2);
       const sign = i < 10 ? 1 : -1;
-      const offset = sign * (rank + 1) * 7.2 + (dir === -1 ? 2.8 : 0);
+      const jitter = (Math.random() - 0.5) * 4.8;
+      const offset = sign * (rank + 1) * (6.2 + Math.random() * 2.8) + jitter + (dir === -1 ? 2.5 : 0);
       const splineIdx = Math.max(8, Math.min(n - 12, spawnBase + offset));
 
       const vehicle = this.acquireTrafficVehicle(kind);
       this.root.add(vehicle.root);
 
-      const spd = this.cruiseSpeedForKind(kind);
+      // Slow heavy trucks vs brisk sedans
+      const isHeavy = vehicle.spec.physics.massKg >= 4000;
+      const variance = isHeavy ? 0.68 + Math.random() * 0.25 : 0.85 + Math.random() * 0.42;
+      const spd = this.cruiseSpeedForKind(kind, variance);
+
       const ag: TrafficAgent = {
         vehicle,
         splineIdx,
         direction: dir,
         speed: spd,
         targetSpeed: spd,
-        lateral: dir === 1 ? 2.2 : -2.2,
+        speedVariance: variance,
+        lateral: dir === 1 ? 2.15 + (Math.random() - 0.5) * 0.35 : -2.15 + (Math.random() - 0.5) * 0.35,
         yieldTimer: 0,
+        overtakeTimer: 0,
+        overtakeOffset: 0,
+        hitStopTimer: 0,
+        knockSplineVel: 0,
+        knockLatVel: 0,
+        knockYawOffset: 0,
+        honkCooldown: 0,
         wheelSpin: 0,
       };
       this.agents.push(ag);
       this.placeAgent(ag);
+      if (i < 6) sigParts.push(`${kind}@${Math.round(splineIdx)}:${Math.round(spd * 10)}`);
     }
+    this.spawnSignature = sigParts.join('|');
   }
 
-  private buildLiveRoadEvents(): void {
+  /** Dynamic randomized road events (Wedding Convoy + Breakdown Cars at varied locations every run!) */
+  private buildDynamicRandomEvents(): void {
     const n = this.corridor.points.length;
     const startBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    // Event 1: «🎉 زفة عرس قدامك» — 3-car Yemeni wedding convoy (White Shas + LC300 + Corolla!)
+    // Event 1: Yemeni Wedding Convoy at randomized corridor position!
     const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe6294b, emissive: 0x701022, emissiveIntensity: 0.6 });
-    const weddingStart = Math.min(n - 40, startBase + 34);
-    const weddingKinds: VehicleKind[] = ['shas_new', 'lc_300_new', 'corolla_new'];
+    const weddingStart = Math.min(n - 40, startBase + 26 + Math.floor(Math.random() * 58));
+    this.weddingStartIdx = weddingStart;
+    const weddingChoices: VehicleKind[][] = [
+      ['shas_new', 'lc_300_new', 'corolla_new'],
+      ['shas_2000', 'hilux_new', 'camry_old'],
+      ['lc70_short', 'shas_new', 'elantra_new'],
+    ];
+    const weddingKinds = weddingChoices[Math.floor(Math.random() * weddingChoices.length)];
 
     for (let k = 0; k < 3; k++) {
       const kind = weddingKinds[k];
@@ -179,12 +203,20 @@ export class TrafficAndEvents {
 
       const ag: TrafficAgent = {
         vehicle: v,
-        splineIdx: weddingStart - k * 2.5,
+        splineIdx: weddingStart - k * 2.6,
         direction: 1,
-        speed: 8.8,
-        targetSpeed: 8.8,
+        speed: 8.2 + Math.random() * 1.4,
+        targetSpeed: 8.6,
+        speedVariance: 1.0,
         lateral: 2.15,
         yieldTimer: 0,
+        overtakeTimer: 0,
+        overtakeOffset: 0,
+        hitStopTimer: 0,
+        knockSplineVel: 0,
+        knockLatVel: 0,
+        knockYawOffset: 0,
+        honkCooldown: 0,
         wheelSpin: 0,
         isWedding: true,
       };
@@ -192,29 +224,35 @@ export class TrafficAndEvents {
       this.placeAgent(ag);
     }
 
-    // Event 2: «⚠ سيارة خربانة قدامك بمثلث تحذير»
-    const breakdownIndices = [Math.min(n - 20, startBase + 58), Math.floor(n * 0.45)];
-    const breakdownKinds: VehicleKind[] = ['sunny_old', 'corolla_95_taxi'];
-    breakdownIndices.forEach((bi, idx) => {
-      const sample = this.corridor.sampleAtIndex(bi);
-      const carPos = sample.pos.clone().addScaledVector(sample.right, sample.width * 0.5 - 1.35);
-      const yaw = Math.atan2(-sample.tangent.x, -sample.tangent.z);
+    // Event 2: Broken-down cars with warning triangles at randomized positions!
+    const b1 = Math.min(n - 25, startBase + 42 + Math.floor(Math.random() * 55));
+    const b2 = Math.min(n - 25, Math.floor(n * (0.34 + Math.random() * 0.24)));
+    this.breakdownIndices = [b1, b2];
+    const breakdownPool: VehicleKind[] = ['sunny_old', 'corolla_95_taxi', 'dabab_suzuki', 'hilux_old', 'hiace_old'];
 
-      const car = createVehicleInstance(breakdownKinds[idx % breakdownKinds.length], null, false, true);
+    this.breakdownIndices.forEach((bi) => {
+      const sample = this.corridor.sampleAtIndex(bi);
+      const side = Math.random() > 0.35 ? 1 : -1;
+      const carPos = sample.pos.clone().addScaledVector(sample.right, side * (sample.width * 0.5 - 1.35));
+      const yaw = Math.atan2(-sample.tangent.x, -sample.tangent.z) + (side === -1 ? Math.PI : 0);
+
+      const kind = breakdownPool[Math.floor(Math.random() * breakdownPool.length)];
+      const car = createVehicleInstance(kind, null, false, true);
       car.root.position.copy(carPos).add(new THREE.Vector3(0, 0.02, 0));
       car.root.rotation.y = yaw;
-      car.brakeLightMat.emissiveIntensity = 2.8;
+      car.brakeLightMat.emissiveIntensity = 3.0;
       this.root.add(car.root);
 
       const tri = createWarningTriangle();
-      tri.position.copy(carPos).addScaledVector(sample.tangent, -5.2);
+      tri.position.copy(carPos).addScaledVector(sample.tangent, -5.2 * side);
       tri.rotation.y = yaw;
       this.root.add(tri);
 
       this.staticEvents.push({
         pos: carPos,
         yaw,
-        bannerAr: '⚠ سيارة خربانة قدامك بمثلث تحذير على اليمين — انتبه!',
+        roadIndex: bi,
+        bannerAr: '',
       });
     });
   }
@@ -226,15 +264,19 @@ export class TrafficAndEvents {
     const stepsAhead = metersAhead / 6.5;
     ag.splineIdx = Math.min(this.corridor.points.length - 8, player.roadIndex + stepsAhead);
     ag.direction = 1;
-    ag.speed = 3.0;
-    ag.targetSpeed = 5.0;
+    ag.speed = 3.5;
+    ag.targetSpeed = 6.0;
     ag.lateral = player.lastProjection.lateral;
     ag.yieldTimer = 0;
+    ag.hitStopTimer = 0;
+    ag.knockSplineVel = 0;
+    ag.knockLatVel = 0;
+    ag.knockYawOffset = 0;
     ag.vehicle.root.visible = true;
     this.placeAgent(ag);
   }
 
-  /** Arranges a lively realistic multi-vehicle Yemeni street scene right ahead of the player for live traffic screenshots */
+  /** Arranges a lively realistic multi-vehicle Yemeni street scene right ahead of the player */
   stageLiveTrafficShowcase(player: PlayerController): void {
     const lineup: { kind: VehicleKind; offsetM: number; lat: number; dir: 1 | -1 }[] = [
       { kind: 'hiace_2012', offsetM: 15, lat: -2.2, dir: -1 },
@@ -259,16 +301,35 @@ export class TrafficAndEvents {
       ag.speed = this.cruiseSpeedForKind(slot.kind) * 0.7;
       ag.targetSpeed = this.cruiseSpeedForKind(slot.kind);
       ag.yieldTimer = 0;
+      ag.hitStopTimer = 0;
       ag.vehicle.root.visible = true;
       this.placeAgent(ag);
     });
     this.syncBatchedShadows();
   }
 
-  getActivePoolSummary(): { activeCount: number; visibleCount: number; uniqueKinds: string[] } {
+  getActivePoolSummary(): {
+    activeCount: number;
+    visibleCount: number;
+    uniqueKinds: string[];
+    trafficReactionCount: number;
+    trafficAngryHornCount: number;
+    spawnSignature: string;
+    weddingStartIdx: number;
+    breakdownIndices: number[];
+  } {
     const vis = this.agents.filter((a) => a.vehicle.root.visible);
     const kinds = [...new Set(this.agents.map((a) => a.vehicle.kind))];
-    return { activeCount: this.agents.length, visibleCount: vis.length, uniqueKinds: kinds };
+    return {
+      activeCount: this.agents.length,
+      visibleCount: vis.length,
+      uniqueKinds: kinds,
+      trafficReactionCount: this.trafficReactionCount,
+      trafficAngryHornCount: this.trafficAngryHornCount,
+      spawnSignature: this.spawnSignature,
+      weddingStartIdx: this.weddingStartIdx,
+      breakdownIndices: [...this.breakdownIndices],
+    };
   }
 
   onPlayerHorn(playerPos: THREE.Vector3): void {
@@ -279,9 +340,18 @@ export class TrafficAndEvents {
     }
   }
 
+  /** Emergency Siren (Police / Ambulance): clears traffic ahead & pulls cars smoothly to the road edge! */
+  onEmergencySiren(playerPos: THREE.Vector3): void {
+    for (const ag of this.agents) {
+      if (ag.vehicle.root.position.distanceTo(playerPos) < 62) {
+        ag.yieldTimer = Math.max(ag.yieldTimer, 3.2);
+      }
+    }
+  }
+
   /**
-   * 2-Circle Oriented Capsule Push-Out + Smooth Glance Slide!
-   * Mathematically guarantees player NEVER clips inside or gets stuck on ANY traffic, wedding, or breakdown car!
+   * Reactive 2-Circle Oriented Capsule Push-Out + Glance Slide!
+   * BOTH player AND traffic car react physically (traffic shoves, twists, brakes hard, stops briefly & honks angrily!).
    */
   private resolveCapsulePushOut(
     player: PlayerController,
@@ -341,49 +411,68 @@ export class TrafficAndEvents {
 
     this.trafficCollisionCount++;
 
-    const pushAmt = maxPen + 0.18;
-    player.pos.x += sepX * pushAmt;
-    player.pos.z += sepZ * pushAmt;
+    const playerMass = player.vehicle.spec.physics.massKg;
+    const otherMass = dynamicAgent ? dynamicAgent.vehicle.spec.physics.massKg : 2600;
+    const massRatio = THREE.MathUtils.clamp(otherMass / (playerMass + otherMass), 0.16, 0.86);
+
+    // Push player cleanly out (never stuck!)
+    const pushAmt = maxPen + 0.20;
+    player.pos.x += sepX * pushAmt * (0.55 + massRatio * 0.45);
+    player.pos.z += sepZ * pushAmt * (0.55 + massRatio * 0.45);
 
     const roadRight = player.lastProjection.sample.right;
+    const roadTan = player.lastProjection.sample.tangent;
     const lateralDir = sepX * roadRight.x + sepZ * roadRight.z >= 0 ? 1 : -1;
     if (Math.abs(sepX * roadRight.x + sepZ * roadRight.z) < 0.35) {
       const openSide = player.lastProjection.lateral > 0 ? -1 : 1;
       player.pos.x += roadRight.x * openSide * 0.48;
       player.pos.z += roadRight.z * openSide * 0.48;
-      player.yaw += openSide * -0.095;
-      player.velYaw += openSide * -0.075;
+      player.yaw += openSide * -0.09;
+      player.velYaw += openSide * -0.07;
     } else {
-      player.yaw += lateralDir * -0.065;
-      player.velYaw += lateralDir * -0.05;
+      player.yaw += lateralDir * -0.06;
+      player.velYaw += lateralDir * -0.045;
     }
 
-    // Realistic mass-aware rebound & impact severity (Water Tanker shoves Sedan, Dabab bounces sharply!)
-    const playerMass = player.vehicle.spec.physics.massKg;
-    const otherMass = dynamicAgent ? dynamicAgent.vehicle.spec.physics.massKg : 1900;
     const otherSpeed = dynamicAgent ? dynamicAgent.speed * (dynamicAgent.direction === 1 ? 1 : -1) : 0;
     const relSpeedKmh = Math.max(player.getSpeedKmh() * 0.65, Math.abs(player.speed - otherSpeed) * 3.6);
-    const massRatio = THREE.MathUtils.clamp(otherMass / (playerMass + otherMass), 0.18, 0.85);
 
-    if (relSpeedKmh >= 12) {
+    if (relSpeedKmh >= 10) {
       const contactPos = new THREE.Vector3(
         (player.pos.x + obsPos.x) * 0.5,
         player.pos.y + 0.65,
         (player.pos.z + obsPos.z) * 0.5
       );
-      const damageDelta = THREE.MathUtils.clamp((relSpeedKmh / 3.4) * (0.65 + massRatio * 0.7), 3.5, 28.0);
+      const damageDelta = THREE.MathUtils.clamp((relSpeedKmh / 3.4) * (0.65 + massRatio * 0.7), 3.2, 26.0);
       player.registerCollisionImpact(relSpeedKmh, contactPos, damageDelta);
 
-      // Mass-weighted velocity damping (keeps moving & glancing cleanly, never freezes/sticks!)
       const retain = THREE.MathUtils.clamp(0.90 - massRatio * 0.28, 0.58, 0.88);
       player.speed *= retain;
     }
     player.syncPostCollision();
 
+    // =========================================================================
+    // REACTIVE TRAFFIC VEHICLE PHYSICS (shoves forward/sideways, slams brakes,
+    // pauses momentarily & honks an angry horn!)
+    // =========================================================================
     if (dynamicAgent) {
+      this.trafficReactionCount++;
+      const impulseToOther = (1.0 - massRatio) * Math.max(2.8, Math.min(14.0, relSpeedKmh * 0.16));
+      const fwdDot = (-sepX) * roadTan.x + (-sepZ) * roadTan.z;
+      dynamicAgent.knockSplineVel = THREE.MathUtils.clamp(fwdDot * impulseToOther * 0.55, -2.5, 3.2);
+      dynamicAgent.knockLatVel = -lateralDir * Math.min(5.2, 1.8 + impulseToOther * 0.42);
+      dynamicAgent.knockYawOffset = THREE.MathUtils.clamp(-lateralDir * 0.24 * (1 - massRatio + 0.3), -0.32, 0.32);
+      dynamicAgent.hitStopTimer = 2.3;
       dynamicAgent.yieldTimer = 3.8;
-      dynamicAgent.lateral += -lateralDir * (0.35 + (1 - massRatio) * 0.45);
-      dynamicAgent.speed = Math.max(2.0, dynamicAgent.speed * 0.65);
+      dynamicAgent.speed = Math.min(dynamicAgent.speed * 0.25, 2.2);
+      dynamicAgent.vehicle.brakeLightMat.emissiveIntensity = 4.6;
+
+      if (dynamicAgent.honkCooldown <= 0) {
+        dynamicAgent.honkCooldown = 3.2;
+        this.trafficAngryHornCount++;
+        this.onTrafficAngryHorn?.(dynamicAgent.vehicle.spec.hornType);
+      }
+      this.placeAgent(dynamicAgent);
     }
 
     return true;
@@ -416,34 +505,46 @@ export class TrafficAndEvents {
     this.shadowInstanced.instanceMatrix.needsUpdate = true;
   }
 
-  update(dt: number, player: PlayerController): string {
+  update(dt: number, player: PlayerController): void {
     const cdt = Math.min(dt, 0.05);
     const maxIdx = this.corridor.points.length - 4;
     this.hazardTimer += cdt;
     const hazardBlink = Math.sin(this.hazardTimer * 9) > 0;
 
-    // 1. Update Smart Traffic Pool + Recycle Distant Agents with Diverse Yemeni Fleet
+    // Emergency siren clears traffic automatically!
+    if (player.specialActive && player.vehicle.spec.specialAbility === 'siren') {
+      this.onEmergencySiren(player.pos);
+    }
+
+    // 1. Update Dynamic Random Traffic Pool
     for (const ag of this.agents) {
+      if (ag.honkCooldown > 0) ag.honkCooldown -= cdt;
+
       const distPlayer = ag.vehicle.root.position.distanceTo(player.pos);
       if (distPlayer > 250) {
         for (let attempt = 0; attempt < 10; attempt++) {
-          const offset = (Math.random() > 0.35 ? 1 : -1) * (14 + Math.floor(Math.random() * 22));
+          const offset = (Math.random() > 0.35 ? 1 : -1) * (14 + Math.floor(Math.random() * 24));
           const cand = Math.max(6, Math.min(maxIdx - 6, Math.floor(player.roadIndex) + offset));
           const clear = this.agents.every(
             (o) => o === ag || o.direction !== ag.direction || Math.abs(o.splineIdx - cand) >= 5.2
           );
           if (clear) {
-            // Recycle vehicle object into pool & swap to a fresh Yemeni street vehicle!
-            const nextKind = this.pickNextYemeniKind();
+            const nextKind = this.pickRandomYemeniKind();
             if (nextKind !== ag.vehicle.kind) {
               this.releaseTrafficVehicle(ag.vehicle);
               ag.vehicle = this.acquireTrafficVehicle(nextKind);
               this.root.add(ag.vehicle.root);
             }
+            const isHeavy = ag.vehicle.spec.physics.massKg >= 4000;
+            ag.speedVariance = isHeavy ? 0.68 + Math.random() * 0.25 : 0.85 + Math.random() * 0.42;
             ag.splineIdx = cand;
-            ag.targetSpeed = this.cruiseSpeedForKind(ag.vehicle.kind);
+            ag.targetSpeed = this.cruiseSpeedForKind(ag.vehicle.kind, ag.speedVariance);
             ag.speed = ag.targetSpeed;
             ag.yieldTimer = 0;
+            ag.hitStopTimer = 0;
+            ag.knockSplineVel = 0;
+            ag.knockLatVel = 0;
+            ag.knockYawOffset = 0;
             this.placeAgent(ag);
             break;
           }
@@ -451,38 +552,88 @@ export class TrafficAndEvents {
         continue;
       }
 
-      let desired = ag.targetSpeed;
+      const sampleHere = this.corridor.sampleAtIndex(ag.splineIdx);
+      const roadW = sampleHere.width;
+      const maxSafe = Math.max(1.8, roadW * 0.5 - 1.25);
+      const baseLat = Math.min(2.15, maxSafe - 0.25) * ag.direction;
 
-      for (const other of this.agents) {
-        if (other === ag || other.direction !== ag.direction) continue;
-        const ahead = (other.splineIdx - ag.splineIdx) * ag.direction;
-        if (ahead > 0 && ahead < 4.8) {
-          desired = ahead < 2.4 ? 0 : Math.min(desired, other.speed * 0.8);
+      // Apply decaying post-collision shove/knockback physics!
+      if (Math.abs(ag.knockSplineVel) > 0.02 || Math.abs(ag.knockLatVel) > 0.02 || Math.abs(ag.knockYawOffset) > 0.005) {
+        ag.splineIdx = THREE.MathUtils.clamp(ag.splineIdx + ag.knockSplineVel * cdt, 4, maxIdx);
+        ag.lateral = THREE.MathUtils.clamp(ag.lateral + ag.knockLatVel * cdt, -maxSafe, maxSafe);
+        ag.knockSplineVel *= Math.max(0, 1 - cdt * 4.5);
+        ag.knockLatVel *= Math.max(0, 1 - cdt * 4.8);
+        ag.knockYawOffset = THREE.MathUtils.lerp(ag.knockYawOffset, 0, Math.min(1, cdt * 2.6));
+      }
+
+      let desired = ag.targetSpeed;
+      // Heavy trucks visibly slow down on Ba'dan uphill climbs!
+      if (ag.vehicle.spec.physics.massKg >= 4000 && sampleHere.pitch * ag.direction > 0.03) {
+        desired *= 0.62;
+      }
+
+      let brakingHard = false;
+
+      // Post-collision reactive brake & pause!
+      if (ag.hitStopTimer > 0) {
+        ag.hitStopTimer -= cdt;
+        desired = 0;
+        brakingHard = true;
+      } else {
+        // Safe spacing + occasional dynamic lane-change/overtake of slow vehicles ahead!
+        for (const other of this.agents) {
+          if (other === ag || other.direction !== ag.direction) continue;
+          const ahead = (other.splineIdx - ag.splineIdx) * ag.direction;
+          if (ahead > 0 && ahead < 5.2) {
+            if (ahead < 2.6) {
+              desired = 0;
+              brakingHard = true;
+            } else {
+              desired = Math.min(desired, other.speed * 0.85);
+              // Brisk lighter cars occasionally initiate a quick overtake shift when clear!
+              if (ag.overtakeTimer <= 0 && ag.vehicle.spec.physics.massKg < 2500 && other.speed < ag.targetSpeed * 0.78 && Math.random() < 0.04) {
+                ag.overtakeTimer = 3.2;
+                ag.overtakeOffset = -1.6 * ag.direction;
+              }
+            }
+          }
+        }
+
+        // Player cut-off detection: traffic brakes & honks angrily if player cuts right in front!
+        if (distPlayer < 16) {
+          const toPlayer = new THREE.Vector3().subVectors(player.pos, ag.vehicle.root.position).normalize();
+          const fwd = sampleHere.tangent.clone().multiplyScalar(ag.direction);
+          if (fwd.dot(toPlayer) > 0.68) {
+            desired = 0;
+            brakingHard = true;
+            if (distPlayer < 12 && ag.honkCooldown <= 0 && Math.random() < 0.12) {
+              ag.honkCooldown = 4.5;
+              this.trafficAngryHornCount++;
+              this.onTrafficAngryHorn?.(ag.vehicle.spec.hornType);
+            }
+          }
         }
       }
 
-      if (distPlayer < 17) {
-        const toPlayer = new THREE.Vector3().subVectors(player.pos, ag.vehicle.root.position).normalize();
-        const fwd = this.corridor.sampleAtIndex(ag.splineIdx).tangent.clone().multiplyScalar(ag.direction);
-        if (fwd.dot(toPlayer) > 0.65) desired = 0;
+      if (ag.overtakeTimer > 0) {
+        ag.overtakeTimer -= cdt;
+        if (ag.overtakeTimer <= 0) ag.overtakeOffset = 0;
       }
 
-      const roadW = this.corridor.sampleAtIndex(ag.splineIdx).width;
-      const maxSafe = Math.max(1.8, roadW * 0.5 - 1.3);
-      const baseLat = Math.min(2.15, maxSafe - 0.25) * ag.direction;
       if (ag.yieldTimer > 0) {
         ag.yieldTimer -= cdt;
         ag.lateral = THREE.MathUtils.lerp(
           ag.lateral,
-          THREE.MathUtils.clamp(baseLat + 0.8 * ag.direction, -maxSafe, maxSafe),
-          cdt * 2.8
+          THREE.MathUtils.clamp(baseLat + 0.95 * ag.direction, -maxSafe, maxSafe),
+          cdt * 3.0
         );
-        desired *= 0.72;
+        desired *= 0.68;
       } else {
-        ag.lateral = THREE.MathUtils.lerp(ag.lateral, baseLat, cdt * 2.0);
+        const targetLat = THREE.MathUtils.clamp(baseLat + ag.overtakeOffset, -maxSafe, maxSafe);
+        ag.lateral = THREE.MathUtils.lerp(ag.lateral, targetLat, cdt * 2.2);
       }
 
-      ag.speed = THREE.MathUtils.lerp(ag.speed, desired, Math.min(1, cdt * 5.5));
+      ag.speed = THREE.MathUtils.lerp(ag.speed, desired, Math.min(1, cdt * (brakingHard ? 9.0 : 4.5)));
       ag.splineIdx += ((ag.speed * cdt) / 6.5) * ag.direction;
       if (ag.splineIdx >= maxIdx) {
         ag.splineIdx = maxIdx - 1.2;
@@ -492,59 +643,49 @@ export class TrafficAndEvents {
         ag.direction = 1;
       }
 
+      ag.vehicle.brakeLightMat.emissiveIntensity = brakingHard ? 4.4 : 0.45;
+
       const wRad = Math.max(0.24, ag.vehicle.spec.wheelRadius);
       ag.wheelSpin += (ag.speed / wRad) * cdt;
-      // 145m visibility cull keeps active drawCalls strictly <= 150 while showing dense Yemeni traffic ahead!
       ag.vehicle.root.visible = distPlayer < 145;
       this.placeAgent(ag);
 
       this.resolveCapsulePushOut(player, ag.vehicle.root.position, ag.vehicle.root.rotation.y, ag.vehicle.spec.length * 0.5, ag);
     }
 
-    // 2. Update Wedding Convoy & Static Breakdowns + Push-Out Collisions
-    let activeBanner = '';
-    let bestDist = 115;
-
+    // 2. Update Wedding Convoy & Static Breakdowns
     for (const wc of this.weddingCars) {
+      if (wc.hitStopTimer > 0) {
+        wc.hitStopTimer -= cdt;
+        wc.speed = THREE.MathUtils.lerp(wc.speed, 0, Math.min(1, cdt * 8));
+      } else {
+        wc.speed = THREE.MathUtils.lerp(wc.speed, wc.targetSpeed, Math.min(1, cdt * 3));
+      }
       wc.splineIdx += (wc.speed * cdt) / 6.5;
       if (wc.splineIdx >= maxIdx) wc.splineIdx = 8;
       const wRad = Math.max(0.28, wc.vehicle.spec.wheelRadius);
       wc.wheelSpin += (wc.speed / wRad) * cdt;
-      wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink ? 3.2 : 0.4;
+      wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink || wc.hitStopTimer > 0 ? 3.8 : 0.4;
       const d = wc.vehicle.root.position.distanceTo(player.pos);
       wc.vehicle.root.visible = d < 145;
       this.placeAgent(wc);
       this.resolveCapsulePushOut(player, wc.vehicle.root.position, wc.vehicle.root.rotation.y, wc.vehicle.spec.length * 0.5, wc);
-
-      if (d < bestDist) {
-        bestDist = d;
-        activeBanner = '🎉 زفة عرس قدامك — خفف السرعة وشاركهم البوري!';
-      }
     }
 
     for (const se of this.staticEvents) {
       this.resolveCapsulePushOut(player, se.pos, se.yaw, 2.3);
-      const d = se.pos.distanceTo(player.pos);
-      if (d < bestDist) {
-        bestDist = d;
-        activeBanner = se.bannerAr;
-      }
     }
 
     this.syncBatchedShadows();
-    return activeBanner;
   }
 
   private placeAgent(ag: TrafficAgent): void {
     const s = this.corridor.sampleAtIndex(ag.splineIdx);
     const pos = s.pos.clone().addScaledVector(s.right, ag.lateral);
-    const dir = s.tangent.clone().multiplyScalar(ag.direction);
-    const yaw = Math.atan2(-dir.x, -dir.z);
+    const baseYaw = Math.atan2(-s.tangent.x * ag.direction, -s.tangent.z * ag.direction);
     ag.vehicle.root.position.set(pos.x, pos.y + 0.02, pos.z);
     ag.vehicle.root.rotation.order = 'YXZ';
-    ag.vehicle.root.rotation.set(s.pitch * ag.direction, yaw, 0);
-    if (ag.vehicle.root.visible) {
-      ag.vehicle.setWheelTransform(ag.wheelSpin, 0);
-    }
+    ag.vehicle.root.rotation.set(s.pitch * ag.direction, baseYaw + ag.knockYawOffset, 0);
+    ag.vehicle.setWheelTransform(ag.wheelSpin, 0);
   }
 }

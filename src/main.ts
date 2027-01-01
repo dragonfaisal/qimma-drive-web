@@ -217,14 +217,18 @@ let activeGarageCat: 'all' | VehicleCategory = 'all';
 
 function selectPlayerVehicle(kind: VehicleKind): void {
   player.setVehicle(kind, scene);
-  audio.setVehicleAudio(player.vehicle.spec.soundProfile, player.vehicle.spec.hornType);
+  audio.setVehicleAudio(
+    player.vehicle.spec.soundProfile,
+    player.vehicle.spec.hornType,
+    player.vehicle.spec.audioSignature
+  );
+  syncSpecialButton();
   try {
     localStorage.setItem('qimmadrive_vehicle', kind);
   } catch {
     // ignore
   }
-  toastText = `🚗 تم اختيار: ${player.vehicle.spec.nameAr}`;
-  toastTimer = 3.2;
+  showCornerToast(`🚗 ${player.vehicle.spec.nameAr}`);
 }
 
 function renderGarageList(): void {
@@ -303,16 +307,17 @@ const btnWeather = document.getElementById('btn-weather') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnRepair = document.getElementById('btn-repair') as HTMLButtonElement;
+const btnSpecial = document.getElementById('btn-special') as HTMLButtonElement;
+const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonElement;
 const btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
 const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   audio.setWeather(id);
-  // Adjust PBR environment intensity gently per time of day so night looks properly dark & headlights pop!
-  scene.environmentIntensity = id === 'night' ? 0.16 : id === 'rain' ? 0.38 : id === 'morning' ? 0.62 : 0.50;
+  scene.environmentIntensity = id === 'night' ? 0.14 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
 };
-setWeatherState('sunset'); // Default: Golden Ibb Sunset (غروب إب الذهبي)!
+setWeatherState('sunset');
 
 const zoneNameEl = document.getElementById('zone-name')!;
 const metaElevEl = document.getElementById('meta-elev')!;
@@ -320,7 +325,7 @@ const metaFuelEl = document.getElementById('meta-fuel')!;
 const metaDamageEl = document.getElementById('meta-damage')!;
 const navTurnEl = document.getElementById('nav-turn')!;
 const navFuelEl = document.getElementById('nav-fuel')!;
-const eventBannerEl = document.getElementById('event-banner')!;
+const cornerToastEl = document.getElementById('corner-toast')!;
 const speedValEl = document.getElementById('speed-val')!;
 const gearBadgeEl = document.getElementById('gear-badge')!;
 const driftBadgeEl = document.getElementById('drift-badge')!;
@@ -331,26 +336,84 @@ const mmCtx = minimapCanvas.getContext('2d')!;
 
 let toastText = '';
 let toastTimer = 0;
-player.onRefuelToast = (msg) => {
+function showCornerToast(msg: string): void {
   toastText = msg;
-  toastTimer = 4.5;
+  toastTimer = 1.5; // Brief translucent 1.5s corner micro-toast (ZERO center-screen clutter!)
+}
+
+function syncSpecialButton(): void {
+  const meta = player.getSpecialButtonMeta();
+  btnSpecial.classList.toggle('hidden', !meta.visible);
+  btnSpecial.classList.toggle('is-on', meta.active);
+  if (meta.visible) btnSpecial.textContent = meta.label;
+}
+syncSpecialButton();
+
+player.onRefuelToast = (msg) => showCornerToast(msg);
+player.onImpact = (kmh) => audio.playCrash(kmh);
+player.onRepair = () => audio.playRepair();
+player.onSpecialChange = (active, ability) => {
+  audio.setSpecialAudio(active, ability);
+  syncSpecialButton();
 };
-player.onImpact = (kmh) => {
-  audio.playCrash(kmh);
-};
-player.onRepair = () => {
-  audio.playRepair();
-};
-audio.setVehicleAudio(player.vehicle.spec.soundProfile, player.vehicle.spec.hornType);
+traffic.onTrafficAngryHorn = (ht) => audio.playTrafficAngryHorn(ht);
+
+audio.setVehicleAudio(
+  player.vehicle.spec.soundProfile,
+  player.vehicle.spec.hornType,
+  player.vehicle.spec.audioSignature
+);
+
+// Fullscreen API + smart auto-fullscreen on mobile first touch
+let autoFullscreenTried = false;
+function toggleFullscreen(): void {
+  const docEl = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element;
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  try {
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      if (docEl.requestFullscreen) {
+        docEl.requestFullscreen().catch(() => {});
+      } else if (docEl.webkitRequestFullscreen) {
+        docEl.webkitRequestFullscreen();
+      }
+    } else {
+      if (doc.exitFullscreen) {
+        doc.exitFullscreen().catch(() => {});
+      } else if (doc.webkitExitFullscreen) {
+        doc.webkitExitFullscreen();
+      }
+    }
+  } catch {
+    // Graceful no-op on browsers that disallow Fullscreen API
+  }
+}
+btnFullscreen.addEventListener('click', () => {
+  audio.unlock();
+  toggleFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  btnFullscreen.textContent = document.fullscreenElement ? '🗗' : '⛶';
+});
+
+btnSpecial.addEventListener('click', () => {
+  audio.unlock();
+  player.toggleSpecial();
+});
 
 // =========================================================================
-// AUDIO MIXER MODAL (Engine / SFX / Weather / Mute All)
+// AUDIO MIXER MODAL (Engine / SFX / Weather / Intermittent Crickets / Mute All)
 // =========================================================================
 const btnAudioMixer = document.getElementById('btn-audio-mixer') as HTMLButtonElement;
 const audioModal = document.getElementById('audio-modal')!;
 const mixerEngine = document.getElementById('mixer-engine') as HTMLInputElement;
 const mixerSfx = document.getElementById('mixer-sfx') as HTMLInputElement;
 const mixerWeather = document.getElementById('mixer-weather') as HTMLInputElement;
+const mixerCrickets = document.getElementById('mixer-crickets') as HTMLInputElement;
 const mixerEnginePct = document.getElementById('mixer-engine-pct')!;
 const mixerSfxPct = document.getElementById('mixer-sfx-pct')!;
 const mixerWeatherPct = document.getElementById('mixer-weather-pct')!;
@@ -364,6 +427,7 @@ function syncAudioUi(): void {
   mixerEngine.value = String(eng);
   mixerSfx.value = String(sfx);
   mixerWeather.value = String(wth);
+  mixerCrickets.checked = audio.cricketsEnabled;
   mixerEnginePct.textContent = `${eng}%`;
   mixerSfxPct.textContent = `${sfx}%`;
   mixerWeatherPct.textContent = `${wth}%`;
@@ -397,13 +461,28 @@ mixerWeather.addEventListener('input', () => {
   audio.setChannelVolume('weather', val);
   mixerWeatherPct.textContent = `${mixerWeather.value}%`;
 });
+mixerCrickets.addEventListener('change', () => {
+  audio.unlock();
+  audio.setCricketsEnabled(mixerCrickets.checked);
+});
 mixerMuteAllBtn.addEventListener('click', () => {
   audio.unlock();
   audio.toggleMute();
   syncAudioUi();
 });
 
-controls.onFirstInteract = () => audio.unlock();
+controls.onFirstInteract = () => {
+  audio.unlock();
+  // Smart auto-fullscreen on touch devices when starting to drive
+  if (!autoFullscreenTried && 'ontouchstart' in window && window.innerWidth <= 1024 && !document.fullscreenElement) {
+    autoFullscreenTried = true;
+    try {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } catch {
+      // ignore
+    }
+  }
+};
 controls.onBrakeDown = () => {
   player.onBrakeImmediate();
 };
@@ -419,14 +498,12 @@ const doRepair = () => {
   audio.unlock();
   if (player.isInRepairZone) {
     if (!player.repairVehicle(player.nearestRepairName)) {
-      toastText = '✅ سيارتك سليمة 100% والوقود ممتلئ!';
-      toastTimer = 2.6;
+      showCornerToast('✅ سيارتك سليمة 100%');
     }
   } else if (player.damagePct > 50) {
     player.repairVehicle();
   } else if (player.damagePct > 0 || player.fuelPct < 98) {
-    toastText = `⛽ اتجه لأقرب ورشة/محطة (${player.nearestRepairName} على بعد ${player.nearestRepairDistM} م) أو اضغط إصلاح عند ضرر > 50%`;
-    toastTimer = 3.4;
+    showCornerToast(`⛽ أقرب ورشة: ${player.nearestRepairDistM} م`);
   }
 };
 const doCycleCamera = () => {
@@ -447,7 +524,7 @@ const doCycleWeather = () => {
   btnWeather.textContent = weather.cycle(world, player);
   audio.setWeather(weather.current);
   scene.environmentIntensity =
-    weather.current === 'night' ? 0.16 : weather.current === 'rain' ? 0.38 : weather.current === 'morning' ? 0.62 : 0.50;
+    weather.current === 'night' ? 0.14 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -721,6 +798,7 @@ declare global {
       setQuality: (preset: QualityPreset) => void;
       setCamera: (mode: CameraMode) => void;
       setPlayerVehicle: (kind: VehicleKind) => void;
+      toggleSpecial: () => boolean;
       teleportCheckpoint: (idx: number) => void;
       teleportToRepairStation: () => void;
       setSpeedKmh: (kmh: number) => void;
@@ -731,6 +809,12 @@ declare global {
       showVehiclesLineup: (mode?: LineupMode) => void;
       hideVehiclesLineup: () => void;
       auditAllVehicles: () => VehicleAuditResult[];
+      auditCatalogUniqueness: () => {
+        totalVehicles: number;
+        uniquePhysicsProfiles: number;
+        uniqueAudioSignatures: number;
+        passed: boolean;
+      };
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
       getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
       unlockAudio: () => void;
@@ -747,6 +831,7 @@ window.__QIMMA__ = {
     const pool = traffic.getActivePoolSummary();
     const fx = effects.getStats();
     const susp = player.getSuspensionState();
+    const v = player.vehicle;
     return {
       speedKmh: Number(player.getSpeedKmh().toFixed(2)),
       signedSpeedKmh: Number((player.speed * 3.6).toFixed(2)),
@@ -756,10 +841,20 @@ window.__QIMMA__ = {
       steerAngle: Number(player.steerAngle.toFixed(4)),
       driftAngleDeg: Number(player.driftAngleDeg.toFixed(2)),
       maxDriftAngleDeg: Number(player.maxDriftAngleDeg.toFixed(2)),
+      rearGripState: player.getRearGripState(),
       isDrifting: player.isDrifting,
       tireSlipIntensity: Number(player.tireSlipIntensity.toFixed(3)),
       bodyPitch: susp.bodyPitch,
       bodyRoll: susp.bodyRoll,
+      specialActive: player.specialActive,
+      specialAbility: v.spec.specialAbility,
+      nightHeadlightsRoadLit: Boolean(
+        v.beamGroup?.visible &&
+          (v.headlightPoolMat?.opacity ?? 0) >= 0.5 &&
+          (v.spotLight?.intensity ?? 0) >= 50
+      ),
+      spotLightIntensity: v.spotLight?.intensity ?? 0,
+      headlightPoolOpacity: v.headlightPoolMat?.opacity ?? 0,
       damagePct: Number(player.damagePct.toFixed(1)),
       fuelPct: Number(player.fuelPct.toFixed(1)),
       isInRepairZone: player.isInRepairZone,
@@ -772,23 +867,29 @@ window.__QIMMA__ = {
       roadS: Math.round(player.lastProjection.sample.s),
       weather: weather.current,
       camera: player.cameraMode,
-      playerVehicle: player.vehicle.kind,
-      playerVehicleNameAr: player.vehicle.spec.nameAr,
-      playerPhysics: player.vehicle.spec.physics,
+      playerVehicle: v.kind,
+      playerVehicleNameAr: v.spec.nameAr,
+      playerPhysics: v.spec.physics,
+      playerAudioSignature: v.spec.audioSignature,
       fleetCount: VEHICLE_CATALOG.length,
       hasEnvironmentReflections: Boolean(scene.environment),
       trafficPoolActive: pool.activeCount,
       trafficPoolVisible: pool.visibleCount,
       trafficUniqueKinds: pool.uniqueKinds.length,
+      trafficCollisionCount: traffic.trafficCollisionCount,
+      trafficReactionCount: pool.trafficReactionCount,
+      trafficAngryHornCount: pool.trafficAngryHornCount,
+      trafficSpawnSignature: pool.spawnSignature,
+      weddingStartIdx: pool.weddingStartIdx,
+      breakdownIndices: pool.breakdownIndices,
       muted: audio.muted,
       brakeIntensity: Number(player.brakeIntensity.toFixed(2)),
       stuck: player.stuck,
       wallSlideCount: player.wallSlideCount,
-      trafficCollisionCount: traffic.trafficCollisionCount,
       qualityPreset: currentQuality,
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
-      playerGlbLoaded: player.vehicle.glbLoaded,
+      playerGlbLoaded: v.glbLoaded,
       loadedVehicleModels: getLoadedVehicleModels(),
       audioTracksLoaded: audio.getLoadedTracks(),
       activeChunks: st.activeChunks,
@@ -810,6 +911,7 @@ window.__QIMMA__ = {
     }
   },
   setPlayerVehicle: (kind: VehicleKind) => selectPlayerVehicle(kind),
+  toggleSpecial: () => player.toggleSpecial(),
   teleportCheckpoint: (idx: number) => {
     const cp = corridor.checkpoints[Math.max(0, Math.min(corridor.checkpoints.length - 1, idx))];
     if (cp) player.resetToIndex(cp.roadIndex);
@@ -863,6 +965,24 @@ window.__QIMMA__ = {
       return auditVehicle(v);
     });
   },
+  auditCatalogUniqueness: () => {
+    const physSet = new Set<string>();
+    const audioSet = new Set<string>();
+    for (const c of VEHICLE_CATALOG) {
+      const p = c.physics;
+      physSet.add(
+        `${p.maxSpeedKmh}|${p.accelForce}|${p.hillClimbTorque}|${p.brakeForce}|${p.maxSteerAngle}|${p.driftFactor}|${p.massKg}|${p.suspensionRoll}`
+      );
+      const a = c.audioSignature;
+      audioSet.add(`${a.basePitch}|${a.exhaustBassDb}|${a.midPresenceDb}|${a.turboWhine}|${a.idleRumble}`);
+    }
+    return {
+      totalVehicles: VEHICLE_CATALOG.length,
+      uniquePhysicsProfiles: physSet.size,
+      uniqueAudioSignatures: audioSet.size,
+      passed: physSet.size === 34 && audioSet.size === 34,
+    };
+  },
   testWheelSteering: () => {
     const v = player.vehicle;
     v.setWheelTransform(1.2, 0.36);
@@ -905,7 +1025,7 @@ function animate(now: number): void {
   effects.update(dt, camera);
   weather.update(player.pos, dt);
   world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, dt, weather.lampLightEnergy);
-  const liveEventBanner = traffic.update(dt, player);
+  traffic.update(dt, player);
   mp.update(dt, player);
 
   audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh(), player.getGearLabel());
@@ -924,13 +1044,12 @@ function animate(now: number): void {
     metaDamageEl.textContent = dmgInt > 60 ? `🔥 ضرر ${dmgInt}%` : `ضرر ${dmgInt}%`;
     metaDamageEl.classList.toggle('meta-damage-warn', dmgInt > 60);
 
-    // Show Workshop / Emergency Repair button clearly when inside a repair station OR when damage > 50%!
     const showWorkshopRepair = player.isInRepairZone && (player.damagePct > 0.5 || player.fuelPct < 98);
     const showEmergencyRepair = !showWorkshopRepair && player.damagePct > 50;
     if (showWorkshopRepair || showEmergencyRepair) {
       btnRepair.classList.remove('hidden');
       btnRepair.classList.toggle('is-emergency', showEmergencyRepair);
-      btnRepair.textContent = showWorkshopRepair ? '🔧 إصلاح ووقود' : '🔧 إصلاح طارئ';
+      btnRepair.textContent = showWorkshopRepair ? '🔧 إصلاح' : '🔧 إصلاح طارئ';
     } else {
       btnRepair.classList.add('hidden');
     }
@@ -939,7 +1058,7 @@ function animate(now: number): void {
     navTurnEl.textContent = `${turn.arrow} ${turn.text}`;
     const fuelInfo = corridor.getNearestFuelStation(player.pos);
     navFuelEl.textContent = player.isInRepairZone
-      ? `🔧 أنت داخل ${fuelInfo.nameAr} — خفف السرعة أو اضغط إصلاح!`
+      ? `🔧 ${fuelInfo.nameAr}`
       : `⛽ ${fuelInfo.nameAr} (${fuelInfo.distM} م)`;
 
     speedValEl.textContent = String(Math.round(player.getSpeedKmh()));
@@ -955,13 +1074,10 @@ function animate(now: number): void {
 
     if (toastTimer > 0) {
       toastTimer -= 0.08;
-      eventBannerEl.textContent = toastText;
-      eventBannerEl.classList.remove('hidden');
-    } else if (liveEventBanner) {
-      eventBannerEl.textContent = liveEventBanner;
-      eventBannerEl.classList.remove('hidden');
+      cornerToastEl.textContent = toastText;
+      cornerToastEl.classList.remove('hidden');
     } else {
-      eventBannerEl.classList.add('hidden');
+      cornerToastEl.classList.add('hidden');
     }
 
     drawMinimap();
