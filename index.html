@@ -46,6 +46,7 @@
           </div>
 
           <div class="top-actions">
+            <button id="btn-garage" class="chip-btn chip-garage" type="button" title="معرض السيارات اليمنية">🚗 الجراج (34)</button>
             <button id="btn-weather" class="chip-btn" type="button" title="تغيير الجو">غروب إب</button>
             <button id="btn-camera" class="chip-btn" type="button" title="تغيير الكاميرا">مطاردة</button>
             <button id="btn-reset" class="chip-btn" type="button" title="إعادة للطريق">إعادة</button>
@@ -107,6 +108,24 @@
               <span>يسار</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- GARAGE (34 YEMENI VEHICLES) MODAL -->
+      <div id="garage-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card garage-card">
+          <div class="modal-head">
+            <h2>🚗 جراج قمة درايف — الأسطول اليمني (34 سيارة)</h2>
+            <button id="garage-close" class="chip-btn" type="button">✕</button>
+          </div>
+          <div id="garage-tabs" class="garage-tabs">
+            <button class="garage-tab is-active" data-cat="all" type="button">الكل (34)</button>
+            <button class="garage-tab" data-cat="1" type="button">🛻 الشاصات والجيوب (12)</button>
+            <button class="garage-tab" data-cat="2" type="button">🚐 الباصات والدبابات (8)</button>
+            <button class="garage-tab" data-cat="3" type="button">🚕 السيدان والتكاسي (8)</button>
+            <button class="garage-tab" data-cat="4" type="button">🚛 الشاحنات والخدمة (6)</button>
+          </div>
+          <div id="garage-body" class="garage-body"></div>
         </div>
       </div>
 

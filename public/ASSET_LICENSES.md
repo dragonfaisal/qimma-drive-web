@@ -1,19 +1,15 @@
-# QimmaDrive Web (`v4-web — Sprint B`) — Asset Licenses & Attribution
+# QimmaDrive Web (`v5-web — Sprint C`) — Asset Licenses & Attribution
 
-All 3D models, PBR textures, and audio files in `QimmaDrive Web (v4-web)` are authentic, open-licensed assets (CC0 1.0 Public Domain / CC-BY 3.0) verified bone-free (Static Meshes ONLY) and tested in real Chromium/Playwright.
+All 3D assets, procedural vehicle architectures, PBR textures, and real recorded audio in `QimmaDrive Web (v5-web)` are authentic, open-licensed assets (CC0 1.0 Public Domain / CC-BY 3.0), verified bone-free (Static Meshes ONLY, ZERO SkinnedMesh), and tested live in real Chromium/Playwright.
 
 ---
 
-## 1. 3D Vehicle Models (`.glb` — Clean Static Meshes, ZERO SkinnedMesh, Separate Wheels)
+## 1. 34-Vehicle Authentic Yemeni Street Fleet (`v5-web — Sprint C`)
 
-| File | Role | Source & Author | License |
+| Asset Module | Scope | Source & Author | License |
 | --- | --- | --- | --- |
-| `public/models/vehicles/shas_4x4.glb` | Player Desert-Beige 4x4 Shas Pickup & Multiplayer Friend Shas (4 wheels) | RGSDev Low Poly Vehicle Pack (clean static GLB export) | **CC0 1.0** |
-| `public/models/vehicles/hilux.glb` | Metallic Silver 4x4 Hilux / SUV (4 wheels) | RGSDev Low Poly Vehicle Pack | **CC0 1.0** |
-| `public/models/vehicles/farza_bus.glb` | Pearl White Yemeni Farza / HiAce Minibus (4 wheels) | RGSDev Low Poly Vehicle Pack | **CC0 1.0** |
-| `public/models/vehicles/taxi.glb` | Golden Yellow Yemeni Taxi (4 wheels) | RGSDev Low Poly Vehicle Pack | **CC0 1.0** |
-| `public/models/vehicles/sedan.glb` | Metallic Steel Blue Sedan & Breakdown Event (4 wheels) | RGSDev Low Poly Vehicle Pack | **CC0 1.0** |
-| `public/models/vehicles/water_tanker.glb` | Metallic Sky-Blue & Silver Yemeni Water Tanker / Cargo Truck (6 wheels) | RGSDev Low Poly Vehicle Pack | **CC0 1.0** |
+| `src/game/vehicleCatalog.ts` & `src/game/vehicleBuilder.ts` | 34 geometrically distinct sculpted Yemeni vehicles across 4 categories (12 Pickups/Jeeps/SUVs, 8 Buses/Dababs, 8 Sedans/Taxis, 6 Trucks/Water Tankers/Ambulance/Traffic Police) with clearcoat `MeshPhysicalMaterial`, `PMREMGenerator` + `RoomEnvironment` reflections, dark physical glass + cabin interiors, 3D 5-spoke grooved wheels, split taillights, and Yemeni license plate atlas (`إب — خصوصي / أجرة / نقل`) | Original project procedural 3D architecture (`QimmaDrive Web`) | **CC0 1.0** |
+| `public/models/custom_vehicles/` | Optional drop-in custom static `.glb` override directory (`manifest.json`) allowing user-supplied `.glb` vehicles without code edits | User-extensible slot | — |
 
 ## 2. 3D Nature Models (`.glb` — Lush Green Ibb Highland Trees, ZERO Desert Palms)
 

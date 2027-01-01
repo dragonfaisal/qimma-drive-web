@@ -1,5 +1,6 @@
 import './styles/index.css';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Corridor } from './world/corridor';
 import { buildYemeniWorld } from './world/worldBuilder';
 import { QualityPreset } from './world/textures';
@@ -7,12 +8,18 @@ import {
   ALL_VEHICLE_KINDS,
   auditVehicle,
   BuiltVehicle,
+  CATEGORY_LABELS_AR,
   createVehicleInstance,
+  getCatalogByCategory,
   getLoadedVehicleModels,
   preloadCoreVehicle,
   preloadTrafficVehicles,
   setVehicleContactShadowTexture,
+  VEHICLE_CATALOG,
+  VEHICLE_MAP,
   VehicleAuditResult,
+  VehicleCategory,
+  VehicleKind,
 } from './game/vehicleModels';
 import { CameraMode, PlayerController } from './game/playerController';
 import { WeatherId, WeatherSystem } from './game/weather';
@@ -46,7 +53,6 @@ function createSafeRenderer(targetCanvas: HTMLCanvasElement): {
     const isWebGL2 = renderer.capabilities.isWebGL2;
     return { renderer, contextLabel: isWebGL2 ? 'webgl2' : 'webgl1' };
   } catch {
-    // Explicit WebGL1 context fallback if WebGL2 fails on older mobile GPU drivers
     try {
       const gl1 =
         (targetCanvas.getContext('webgl') as WebGLRenderingContext | null) ||
@@ -75,33 +81,55 @@ const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1100);
 
-// 1. Build Smooth CatmullRomCurve3 Corridor & Progressive Chunk Streamer (Real 1K WebP PBR!)
+// =========================================================================
+// PBR ENVIRONMENT REFLECTIONS (PMREMGenerator + RoomEnvironment)
+// Gives realistic sky/automotive clearcoat reflections on all 34 vehicles!
+// =========================================================================
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  scene.environmentIntensity = 0.52;
+  pmrem.dispose();
+} catch {
+  // Graceful fallback if PMREM unsupported on a rare legacy GPU
+}
+
+// 1. Build Smooth CatmullRomCurve3 Corridor & Progressive Chunk Streamer (Unchanged stable v4 world!)
 const corridor = new Corridor();
 const world = buildYemeniWorld(corridor, maxAniso);
 scene.add(world.root);
 
-// Share soft contact shadow WebP texture with all GLB vehicles!
+// Share soft contact shadow WebP texture with all vehicles
 setVehicleContactShadowTexture(world.materials.contactShadowTex);
 
-// 2. Fast-Start Core: preload Player Shas 4x4 GLB immediately, then traffic GLBs in background!
+// 2. Fast-Start Core: pre-warm default Shas + custom GLB manifest check
 preloadCoreVehicle().finally(() => {
   preloadTrafficVehicles();
 });
 
-const player = new PlayerController(corridor, canvas);
+let initialVehicle: VehicleKind = 'shas_new';
+try {
+  const savedCar = localStorage.getItem('qimmadrive_vehicle') as VehicleKind | null;
+  if (savedCar && savedCar in VEHICLE_MAP) initialVehicle = savedCar;
+} catch {
+  // ignore storage restrictions
+}
+
+const player = new PlayerController(corridor, canvas, initialVehicle);
 scene.add(player.vehicle.root);
 
 const weather = new WeatherSystem(scene);
-const traffic = new TrafficAndEvents(corridor);
+const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex);
 scene.add(traffic.root);
 
-// 3. Real CC0 MP3 Audio Engine (ZERO OscillatorNode!)
+// 3. Real CC0 Audio Engine (ZERO OscillatorNode!)
 const audio = new RealAudioEngine();
 const controls = new MultiTouchControls();
 const mp = new MultiplayerClient();
@@ -122,7 +150,7 @@ try {
   const saved = localStorage.getItem('qimmadrive_quality') as QualityPreset | null;
   if (saved && saved in QUALITY_LABELS_AR) currentQuality = saved;
 } catch {
-  // ignore storage restrictions
+  // ignore
 }
 
 const btnQuality = document.getElementById('btn-quality') as HTMLButtonElement;
@@ -161,7 +189,7 @@ applyQualityPreset(currentQuality);
 btnQuality.addEventListener('click', () => {
   audio.unlock();
   const st = world.getStreamingStats();
-  qualityStatsEl.textContent = `القطع النشطة: [${st.activeChunks.join(', ')}] | المفرّغة من الذاكرة: ${st.disposedCount} | DPR: ${renderer.getPixelRatio().toFixed(2)}`;
+  qualityStatsEl.textContent = `القطع النشطة: [${st.activeChunks.join(', ')}] | المفرّغة: ${st.disposedCount} | DPR: ${renderer.getPixelRatio().toFixed(2)} | الأسطول: ${VEHICLE_CATALOG.length} سيارة`;
   qualityModal.classList.remove('hidden');
 });
 document.getElementById('quality-close')!.addEventListener('click', () => qualityModal.classList.add('hidden'));
@@ -170,6 +198,95 @@ for (const b of qualityBtns) {
     const q = (b.dataset.quality || 'auto') as QualityPreset;
     applyQualityPreset(q);
     qualityModal.classList.add('hidden');
+  });
+}
+
+// =========================================================================
+// GARAGE MODAL (34 AUTHENTIC YEMENI VEHICLES ACROSS 4 CATEGORIES!)
+// =========================================================================
+const btnGarage = document.getElementById('btn-garage') as HTMLButtonElement;
+const garageModal = document.getElementById('garage-modal')!;
+const garageBody = document.getElementById('garage-body')!;
+const garageTabBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.garage-tab'));
+let activeGarageCat: 'all' | VehicleCategory = 'all';
+
+function selectPlayerVehicle(kind: VehicleKind): void {
+  player.setVehicle(kind, scene);
+  try {
+    localStorage.setItem('qimmadrive_vehicle', kind);
+  } catch {
+    // ignore
+  }
+  toastText = `🚗 تم اختيار: ${player.vehicle.spec.nameAr}`;
+  toastTimer = 3.2;
+}
+
+function renderGarageList(): void {
+  const cats: VehicleCategory[] = activeGarageCat === 'all' ? [1, 2, 3, 4] : [activeGarageCat];
+  const currentKind = player.vehicle.kind;
+
+  garageBody.innerHTML = '';
+  for (const cat of cats) {
+    const meta = CATEGORY_LABELS_AR[cat];
+    const items = getCatalogByCategory(cat);
+
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.className = 'garage-section-title';
+    heading.textContent = `${meta.icon} ${meta.title} (${items.length})`;
+    section.appendChild(heading);
+
+    const grid = document.createElement('div');
+    grid.className = 'garage-grid';
+
+    for (const item of items) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'car-card' + (item.id === currentKind ? ' is-selected' : '');
+      const hexStr = '#' + item.defaultPaint.toString(16).padStart(6, '0');
+      const eraClass = item.era === 'قديم' ? 'era-old' : item.era === 'متوسط' ? 'era-mid' : 'era-new';
+      const spdPct = Math.min(100, Math.round((item.physics.maxSpeedKmh / 160) * 100));
+
+      card.innerHTML = `
+        <div class="car-card-top">
+          <span class="car-title">${item.nameAr}</span>
+          <span class="car-swatch" style="background:${hexStr}"></span>
+        </div>
+        <div class="car-badges">
+          <span class="era-badge ${eraClass}">${item.era}</span>
+          <span class="era-badge">${item.wheelCount} كفرات</span>
+        </div>
+        <div class="car-sub">${item.subtitleAr}</div>
+        <div class="car-stats">
+          <div class="car-stat-row"><span>السرعة</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${spdPct}%"></div></div><span>${item.physics.maxSpeedKmh}</span></div>
+          <div class="car-stat-row"><span>العزم</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${item.physics.climbTorque}%"></div></div><span>${item.physics.climbTorque}%</span></div>
+          <div class="car-stat-row"><span>الثبات</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${item.physics.stability}%"></div></div><span>${item.physics.stability}%</span></div>
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        audio.unlock();
+        selectPlayerVehicle(item.id);
+        garageModal.classList.add('hidden');
+      });
+      grid.appendChild(card);
+    }
+    section.appendChild(grid);
+    garageBody.appendChild(section);
+  }
+}
+
+btnGarage.addEventListener('click', () => {
+  audio.unlock();
+  renderGarageList();
+  garageModal.classList.remove('hidden');
+});
+document.getElementById('garage-close')!.addEventListener('click', () => garageModal.classList.add('hidden'));
+for (const tab of garageTabBtns) {
+  tab.addEventListener('click', () => {
+    const val = tab.dataset.cat || 'all';
+    activeGarageCat = val === 'all' ? 'all' : (Number(val) as VehicleCategory);
+    for (const t of garageTabBtns) t.classList.toggle('is-active', t === tab);
+    renderGarageList();
   });
 }
 
@@ -185,6 +302,8 @@ const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   audio.setRain(id === 'rain');
+  // Adjust PBR environment intensity gently per time of day so night looks properly dark & headlights pop!
+  scene.environmentIntensity = id === 'night' ? 0.16 : id === 'rain' ? 0.38 : id === 'morning' ? 0.62 : 0.50;
 };
 setWeatherState('sunset'); // Default: Golden Ibb Sunset (غروب إب الذهبي)!
 
@@ -231,6 +350,8 @@ const doCycleWeather = () => {
   audio.unlock();
   btnWeather.textContent = weather.cycle(world, player);
   audio.setRain(weather.current === 'rain');
+  scene.environmentIntensity =
+    weather.current === 'night' ? 0.16 : weather.current === 'rain' ? 0.38 : weather.current === 'morning' ? 0.62 : 0.50;
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -344,48 +465,154 @@ function drawMinimap(): void {
   mmCtx.fill();
 }
 
-// Diagnostic Handle for Real Chromium / Playwright Verification
 // =========================================================================
-// VEHICLE SHOWCASE LINEUP & AUTOMATED BOUNDING-BOX / MATERIAL AUDIT (v4)
+// 34-VEHICLE SHOWCASE LINEUP & AUTOMATED BOUNDING-BOX / UNIQUENESS AUDIT (v5)
 // =========================================================================
+type LineupMode = 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'rear' | 'front6';
+
 let lineupActive = false;
+let lineupDirty = false;
 let lineupGroup: THREE.Group | null = null;
-let lineupVehicles: BuiltVehicle[] = [];
+let lineupVehiclesSlot: THREE.Group | null = null;
+let allBuiltAuditVehicles: BuiltVehicle[] = [];
 const hudEl = document.getElementById('hud')!;
 
-function ensureLineupScene(): void {
+function ensureLineupStudio(): void {
   if (lineupGroup) return;
   lineupGroup = new THREE.Group();
-  lineupGroup.name = 'VehiclesLineupShowcase';
-  // High clean flat showcase studio terrace well above world geometry so zero background clutter!
+  lineupGroup.name = 'VehiclesLineupShowcaseV5';
   lineupGroup.position.set(0, 520, 0);
 
+  // Clean sunlit asphalt-slate showroom deck
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(54, 30),
-    new THREE.MeshStandardMaterial({ color: 0x565c64, roughness: 0.82, metalness: 0.04 })
+    new THREE.PlaneGeometry(80, 56),
+    new THREE.MeshStandardMaterial({ color: 0x505760, roughness: 0.78, metalness: 0.08 })
   );
   floor.rotation.x = -Math.PI / 2;
   lineupGroup.add(floor);
 
-  // Subtle white showroom bay lines
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xd8dde4 });
-  const frontLine = new THREE.Mesh(new THREE.PlaneGeometry(34, 0.14), lineMat);
-  frontLine.rotation.x = -Math.PI / 2;
-  frontLine.position.set(0, 0.012, 3.6);
-  lineupGroup.add(frontLine);
+  for (const lz of [-3.8, 3.8]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(46, 0.10), lineMat);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set(0, 0.012, lz);
+    lineupGroup.add(strip);
+  }
 
-  const xSlots = [-9.8, -6.0, -2.1, 1.8, 5.6, 9.8];
-  ALL_VEHICLE_KINDS.forEach((kind, idx) => {
-    const v = createVehicleInstance(kind, null, false);
-    v.root.position.set(xSlots[idx], 0, 0);
-    // 3/4 flattering showroom angle so front grille, side windows, wheels & body paint are crystal clear!
-    v.root.rotation.set(0, Math.PI * 0.84, 0);
-    lineupGroup!.add(v.root);
-    lineupVehicles.push(v);
-  });
+  // Dedicated bright studio fill light inside showcase so clearcoat reflections & details pop!
+  const studioKey = new THREE.DirectionalLight(0xfff6e8, 1.35);
+  studioKey.position.set(12, 22, 18);
+  lineupGroup.add(studioKey);
+
+  const studioRim = new THREE.DirectionalLight(0xc8e0ff, 0.75);
+  studioRim.position.set(-14, 14, -12);
+  lineupGroup.add(studioRim);
+
+  lineupVehiclesSlot = new THREE.Group();
+  lineupVehiclesSlot.name = 'LineupVehiclesSlot';
+  lineupGroup.add(lineupVehiclesSlot);
 
   lineupGroup.visible = false;
   scene.add(lineupGroup);
+}
+
+function populateLineupMode(mode: LineupMode): void {
+  ensureLineupStudio();
+  lineupVehiclesSlot!.clear();
+
+  let kinds: VehicleKind[] = [];
+  let isRear = false;
+  let cols = 4;
+  let xStep = 4.6;
+  let zStep = 7.2;
+  let camPos: [number, number, number] = [0, 526.4, 21.5];
+  let camLook: [number, number, number] = [0, 521.1, 0.2];
+  let fov = 40;
+
+  if (mode === 'cat1') {
+    kinds = getCatalogByCategory(1).map((v) => v.id); // 12 Pickups/SUVs (2 rows of 6)
+    cols = 6;
+    xStep = 4.15;
+    zStep = 7.2;
+    camPos = [0, 527.8, 25.5];
+    camLook = [0, 521.0, 0.4];
+    fov = 40;
+  } else if (mode === 'cat2') {
+    kinds = getCatalogByCategory(2).map((v) => v.id); // 8 Buses/Dababs (2 rows of 4)
+    cols = 4;
+    xStep = 4.95;
+    zStep = 7.8;
+    camPos = [0, 526.8, 22.4];
+    camLook = [0, 521.2, 0.4];
+    fov = 40;
+  } else if (mode === 'cat3') {
+    kinds = getCatalogByCategory(3).map((v) => v.id); // 8 Sedans/Taxis (2 rows of 4)
+    cols = 4;
+    xStep = 4.45;
+    zStep = 6.8;
+    camPos = [0, 525.8, 19.8];
+    camLook = [0, 520.9, 0.3];
+    fov = 40;
+  } else if (mode === 'cat4') {
+    kinds = getCatalogByCategory(4).map((v) => v.id); // 6 Trucks/Tankers/Ambulance/Police (2 rows of 3)
+    cols = 3;
+    xStep = 6.8;
+    zStep = 9.6;
+    camPos = [0, 528.4, 25.8];
+    camLook = [0, 521.3, 0.5];
+    fov = 42;
+  } else if (mode === 'rear') {
+    // Rear 3/4 closeup showcase: back row = HiAce, Small Tanker, Big Tanker | front row = Shas 79, Damas, Corolla Taxi!
+    kinds = ['hiace_2012', 'water_tanker_small', 'water_tanker_big', 'shas_new', 'dabab_damas', 'corolla_95_taxi'];
+    isRear = true;
+    cols = 3;
+    xStep = 6.4;
+    zStep = 9.4;
+    camPos = [0, 527.2, 23.6];
+    camLook = [0, 521.2, 0.5];
+    fov = 41;
+  } else {
+    // front6: Core 6 iconic Yemeni vehicles close-up front 3/4!
+    kinds = ['shas_new', 'hilux_new', 'hiace_2012', 'dabab_damas', 'corolla_95_taxi', 'water_tanker_small'];
+    cols = 3;
+    xStep = 5.6;
+    zStep = 8.4;
+    camPos = [0, 526.4, 21.8];
+    camLook = [0, 521.1, 0.4];
+    fov = 40;
+  }
+
+  const rows = Math.ceil(kinds.length / cols);
+  kinds.forEach((kind, idx) => {
+    const row = Math.floor(idx / cols);
+    const col = idx % cols;
+    const rowCount = row === rows - 1 ? kinds.length - row * cols : cols;
+    const x = (col - (rowCount - 1) * 0.5) * xStep;
+    const z = (row - (rows - 1) * 0.5) * zStep;
+
+    const v = createVehicleInstance(kind, null, false, false);
+    v.root.position.set(x, 0, z);
+    // Front 3/4 angle faces camera (+Z) at 0.80*PI; Rear 3/4 angle shows rear (+Z) toward camera at -0.18*PI!
+    v.root.rotation.set(0, isRear ? -Math.PI * 0.20 : Math.PI * 0.80, 0);
+    // Slightly turn front wheels for dynamic showroom polish!
+    v.setWheelTransform(0, isRear ? 0.16 : -0.22);
+    if (isRear) {
+      // Illuminate split brake lights slightly so red/amber/white segments pop clearly in rear showcase!
+      v.brakeLightMat.emissiveIntensity = 1.6;
+    }
+    lineupVehiclesSlot!.add(v.root);
+  });
+
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  camera.position.set(camPos[0], camPos[1], camPos[2]);
+  camera.lookAt(camLook[0], camLook[1], camLook[2]);
+}
+
+function buildAll34ForAudit(): BuiltVehicle[] {
+  if (allBuiltAuditVehicles.length === ALL_VEHICLE_KINDS.length) return allBuiltAuditVehicles;
+  allBuiltAuditVehicles = ALL_VEHICLE_KINDS.map((kind) => createVehicleInstance(kind, null, false, false));
+  return allBuiltAuditVehicles;
 }
 
 declare global {
@@ -395,12 +622,15 @@ declare global {
       setWeather: (id: WeatherId) => void;
       setQuality: (preset: QualityPreset) => void;
       setCamera: (mode: CameraMode) => void;
+      setPlayerVehicle: (kind: VehicleKind) => void;
       teleportCheckpoint: (idx: number) => void;
       spawnDemoFriend: () => void;
       placeTrafficAhead: (meters?: number) => void;
-      showVehiclesLineup: () => void;
+      stageLiveTrafficShowcase: () => void;
+      showVehiclesLineup: (mode?: LineupMode) => void;
       hideVehiclesLineup: () => void;
       auditAllVehicles: () => VehicleAuditResult[];
+      testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
     };
   }
 }
@@ -411,6 +641,7 @@ let hudAccum = 0;
 window.__QIMMA__ = {
   getTelemetry: () => {
     const st = world.getStreamingStats();
+    const pool = traffic.getActivePoolSummary();
     return {
       speedKmh: Math.round(player.getSpeedKmh()),
       yaw: Number(player.yaw.toFixed(3)),
@@ -421,6 +652,13 @@ window.__QIMMA__ = {
       roadS: Math.round(player.lastProjection.sample.s),
       weather: weather.current,
       camera: player.cameraMode,
+      playerVehicle: player.vehicle.kind,
+      playerVehicleNameAr: player.vehicle.spec.nameAr,
+      fleetCount: VEHICLE_CATALOG.length,
+      hasEnvironmentReflections: Boolean(scene.environment),
+      trafficPoolActive: pool.activeCount,
+      trafficPoolVisible: pool.visibleCount,
+      trafficUniqueKinds: pool.uniqueKinds.length,
       muted: audio.muted,
       brakeIntensity: Number(player.brakeIntensity.toFixed(2)),
       stuck: player.stuck,
@@ -450,15 +688,18 @@ window.__QIMMA__ = {
       btnCamera.textContent = player.cycleCamera();
     }
   },
+  setPlayerVehicle: (kind: VehicleKind) => selectPlayerVehicle(kind),
   teleportCheckpoint: (idx: number) => {
     const cp = corridor.checkpoints[Math.max(0, Math.min(corridor.checkpoints.length - 1, idx))];
     if (cp) player.resetToIndex(cp.roadIndex);
   },
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
   placeTrafficAhead: (meters = 14) => traffic.placeTrafficAhead(player, meters),
-  showVehiclesLineup: () => {
-    ensureLineupScene();
+  stageLiveTrafficShowcase: () => traffic.stageLiveTrafficShowcase(player),
+  showVehiclesLineup: (mode: LineupMode = 'cat1') => {
+    populateLineupMode(mode);
     lineupActive = true;
+    lineupDirty = true;
     world.root.visible = false;
     traffic.root.visible = false;
     player.vehicle.root.visible = false;
@@ -466,13 +707,11 @@ window.__QIMMA__ = {
     if (lineupGroup) lineupGroup.visible = true;
     hudEl.classList.add('hidden');
     setWeatherState('morning');
-    camera.fov = 42;
-    camera.updateProjectionMatrix();
-    camera.position.set(0, 524.2, 21.2);
-    camera.lookAt(0, 521.15, 0);
+    scene.environmentIntensity = 0.72;
   },
   hideVehiclesLineup: () => {
     lineupActive = false;
+    lineupDirty = false;
     if (lineupGroup) lineupGroup.visible = false;
     world.root.visible = true;
     traffic.root.visible = true;
@@ -483,14 +722,30 @@ window.__QIMMA__ = {
     camera.updateProjectionMatrix();
   },
   auditAllVehicles: () => {
-    ensureLineupScene();
-    if (lineupGroup) lineupGroup.updateMatrixWorld(true);
-    return lineupVehicles.map((v) => auditVehicle(v));
+    const all34 = buildAll34ForAudit();
+    return all34.map((v) => {
+      v.root.updateMatrixWorld(true);
+      return auditVehicle(v);
+    });
+  },
+  testWheelSteering: () => {
+    const v = player.vehicle;
+    v.setWheelTransform(1.2, 0.36);
+    const leftYaw = v.frontPivots[0]?.rotation.y ?? 0;
+    v.setWheelTransform(2.4, -0.36);
+    const rightYaw = v.frontPivots[0]?.rotation.y ?? 0;
+    v.setWheelTransform(player.wheelSpin, 0);
+    return {
+      leftYaw: Number(leftYaw.toFixed(3)),
+      rightYaw: Number(rightYaw.toFixed(3)),
+      passed: leftYaw > 0.25 && rightYaw < -0.25 && v.frontPivots.length >= 2,
+    };
   },
 };
 
 // Main Smooth Animation Loop
 let lastTime = performance.now();
+let lastLineupRender = 0;
 function animate(now: number): void {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -498,8 +753,12 @@ function animate(now: number): void {
   fpsEstimate = fpsEstimate * 0.92 + (1 / dt) * 0.08;
 
   if (lineupActive) {
-    weather.update(new THREE.Vector3(0, 520, 0), dt);
-    renderer.render(scene, camera);
+    if (lineupDirty || now - lastLineupRender > 350) {
+      lineupDirty = false;
+      lastLineupRender = now;
+      weather.update(new THREE.Vector3(0, 520, 0), dt);
+      renderer.render(scene, camera);
+    }
     return;
   }
 

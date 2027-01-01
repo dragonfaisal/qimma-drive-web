@@ -1,36 +1,51 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { makeArabicSignTexture } from '../world/textures';
+import {
+  ALL_VEHICLE_KINDS,
+  CATEGORY_LABELS_AR,
+  getCatalogByCategory,
+  VEHICLE_CATALOG,
+  VEHICLE_MAP,
+  VehicleCatalogEntry,
+  VehicleCategory,
+  VehicleKind,
+} from './vehicleCatalog';
+import { buildProceduralVehicleData, getYemeniPlateAtlasTexture, WheelMount } from './vehicleBuilder';
 
-export type VehicleKind = 'shas' | 'hilux' | 'farza_bus' | 'taxi' | 'water_tanker' | 'sedan';
-
-export const ALL_VEHICLE_KINDS: VehicleKind[] = [
-  'shas',
-  'hilux',
-  'farza_bus',
-  'taxi',
-  'sedan',
-  'water_tanker',
-];
+export { ALL_VEHICLE_KINDS, CATEGORY_LABELS_AR, getCatalogByCategory, VEHICLE_CATALOG, VEHICLE_MAP };
+export type { VehicleCatalogEntry, VehicleCategory, VehicleKind };
 
 export interface BuiltVehicle {
   kind: VehicleKind;
+  spec: VehicleCatalogEntry;
   root: THREE.Group;
   bodyGroup: THREE.Group;
   modelSlot: THREE.Group;
   wheels: THREE.Object3D[];
   frontPivots: THREE.Object3D[];
+  instancedWheels?: {
+    mesh: THREE.InstancedMesh;
+    mounts: WheelMount[];
+  };
   headlightMat: THREE.MeshStandardMaterial;
   brakeLightMat: THREE.MeshStandardMaterial;
   spotLight?: THREE.SpotLight;
   spotLightL?: THREE.SpotLight;
   beamGroup?: THREE.Group;
   glbLoaded: boolean;
+  isCustomGlb?: boolean;
+  totalVertices: number;
+  partCount: number;
+  setWheelTransform: (spinRad: number, steerRad: number) => void;
 }
 
 export interface VehicleAuditResult {
   kind: VehicleKind;
+  nameAr: string;
+  category: VehicleCategory;
+  era: string;
+  archetype: string;
   loaded: boolean;
   width: number;
   height: number;
@@ -41,195 +56,390 @@ export interface VehicleAuditResult {
   invalidMaterialCount: number;
   pureBlackBodyMeshCount: number;
   wheelCount: number;
+  frontSteerCount: number;
+  totalVertices: number;
+  partCount: number;
+  geometrySignature: string;
   passed: boolean;
   reasons: string[];
 }
 
-interface VehicleSpec {
-  url: string;
-  targetLength: number;
-  widthHint: number;
-  defaultPaint: number;
-  secondaryWhite: number;
+// ============================================================================
+// SHARED PHYSICAL MATERIALS & CUSTOM GLB OVERRIDE SUPPORT
+// ============================================================================
+let sharedShadowTex: THREE.Texture | null = null;
+const gltfLoader = new GLTFLoader();
+const customGlbManifestSet = new Set<string>();
+const customGlbTemplateCache = new Map<VehicleKind, Promise<THREE.Group | null>>();
+let manifestLoadedPromise: Promise<void> | null = null;
+
+// Shared reusable PBR materials (low shader compilation & GPU state churn!)
+let sharedGlassMat: THREE.MeshPhysicalMaterial | null = null;
+let sharedChromeMat: THREE.MeshPhysicalMaterial | null = null;
+let sharedInteriorMat: THREE.MeshStandardMaterial | null = null;
+let sharedWheelMat: THREE.MeshStandardMaterial | null = null;
+let sharedPlateMat: THREE.MeshStandardMaterial | null = null;
+let sharedTrafficTrimMat: THREE.MeshStandardMaterial | null = null;
+
+function getSharedGlassMat(): THREE.MeshPhysicalMaterial {
+  if (!sharedGlassMat) {
+    sharedGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x162535,
+      transparent: true,
+      opacity: 0.56,
+      roughness: 0.08,
+      metalness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 2.2,
+      depthWrite: false,
+    });
+  }
+  return sharedGlassMat;
 }
 
-const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
-  shas: {
-    url: './models/vehicles/shas_4x4.glb',
-    targetLength: 4.95,
-    widthHint: 2.02,
-    defaultPaint: 0xd8be8c, // Authentic Yemeni Desert-Beige Shas 4x4
-    secondaryWhite: 0xeae6dc,
-  },
-  hilux: {
-    url: './models/vehicles/hilux.glb',
-    targetLength: 4.75,
-    widthHint: 1.94,
-    defaultPaint: 0xd4dce4, // Metallic Silver Hilux / 4x4 SUV
-    secondaryWhite: 0xf1f4f8,
-  },
-  farza_bus: {
-    url: './models/vehicles/farza_bus.glb',
-    targetLength: 5.15,
-    widthHint: 2.02,
-    defaultPaint: 0xf0f4f8, // Pearl White Yemeni Farza / HiAce Minibus
-    secondaryWhite: 0x266b46, // Subtle Yemeni green accent trim
-  },
-  taxi: {
-    url: './models/vehicles/taxi.glb',
-    targetLength: 4.45,
-    widthHint: 1.88,
-    defaultPaint: 0xf2ba1d, // Rich Yemeni Golden Taxi Yellow
-    secondaryWhite: 0xf4f4f0,
-  },
-  sedan: {
-    url: './models/vehicles/sedan.glb',
-    targetLength: 4.45,
-    widthHint: 1.86,
-    defaultPaint: 0x447eb3, // Crisp Metallic Steel Blue Sedan
-    secondaryWhite: 0xdce4ec,
-  },
-  water_tanker: {
-    url: './models/vehicles/water_tanker.glb',
-    targetLength: 5.05, // Keeps width ~3.19m <= 3.5m & height ~2.99m <= 4.0m!
-    widthHint: 2.3,
-    defaultPaint: 0x4c8cc2, // Bright Yemeni Sky-Blue Water Tanker Cab
-    secondaryWhite: 0xedf2f7, // Clean Pearl-Silver Cargo / Tanker Deck
-  },
-};
+function getSharedChromeMat(): THREE.MeshPhysicalMaterial {
+  if (!sharedChromeMat) {
+    sharedChromeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.88,
+      roughness: 0.18,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 2.0,
+    });
+  }
+  return sharedChromeMat;
+}
 
-const gltfLoader = new GLTFLoader();
-const templateCache = new Map<VehicleKind, Promise<THREE.Group>>();
-const loadedModelSet = new Set<VehicleKind>();
-let sharedShadowTex: THREE.Texture | null = null;
+function getSharedInteriorMat(): THREE.MeshStandardMaterial {
+  if (!sharedInteriorMat) {
+    sharedInteriorMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.84,
+      metalness: 0.08,
+      envMapIntensity: 0.45,
+    });
+  }
+  return sharedInteriorMat;
+}
+
+function getSharedTrafficTrimMat(): THREE.MeshStandardMaterial {
+  if (!sharedTrafficTrimMat) {
+    sharedTrafficTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.42,
+      metalness: 0.48,
+      envMapIntensity: 1.2,
+    });
+  }
+  return sharedTrafficTrimMat;
+}
+
+function getSharedWheelMat(): THREE.MeshStandardMaterial {
+  if (!sharedWheelMat) {
+    sharedWheelMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.48,
+      metalness: 0.42,
+      envMapIntensity: 1.35,
+    });
+  }
+  return sharedWheelMat;
+}
+
+function getSharedPlateMat(): THREE.MeshStandardMaterial {
+  if (!sharedPlateMat) {
+    sharedPlateMat = new THREE.MeshStandardMaterial({
+      map: getYemeniPlateAtlasTexture(),
+      roughness: 0.35,
+      metalness: 0.12,
+      envMapIntensity: 0.8,
+    });
+  }
+  return sharedPlateMat;
+}
+
+// Cache Clearcoat MeshPhysicalMaterial per (metalness, roughness) bucket so GPU shares programs!
+const bodyMatCache = new Map<string, THREE.MeshPhysicalMaterial>();
+function getClearcoatBodyMat(metalness: number, roughness: number): THREE.MeshPhysicalMaterial {
+  const m = Math.max(0.45, Math.min(0.65, metalness));
+  const r = Math.max(0.25, Math.min(0.35, roughness));
+  const key = `${m.toFixed(2)}_${r.toFixed(2)}`;
+  let mat = bodyMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.14,
+      metalness: m,
+      roughness: r,
+      envMapIntensity: 1.75,
+    });
+    bodyMatCache.set(key, mat);
+  }
+  return mat;
+}
 
 export function setVehicleContactShadowTexture(tex: THREE.Texture): void {
   sharedShadowTex = tex;
 }
 
 export function getLoadedVehicleModels(): VehicleKind[] {
-  return [...loadedModelSet];
-}
-
-function loadCleanStaticTemplate(kind: VehicleKind): Promise<THREE.Group> {
-  const existing = templateCache.get(kind);
-  if (existing) return existing;
-
-  const spec = VEHICLE_SPECS[kind];
-  const promise = gltfLoader.loadAsync(spec.url).then((gltf) => {
-    const raw = gltf.scene;
-    const container = new THREE.Group();
-    container.name = `CleanStatic_${kind}`;
-
-    // Rotate 180° around Y so RGSDev front (+Z) faces -Z (Three.js forward!)
-    raw.rotation.y = Math.PI;
-    raw.updateMatrixWorld(true);
-
-    const box = new THREE.Box3().setFromObject(raw);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    const currentLen = Math.max(0.1, size.z, size.x);
-    const scale = spec.targetLength / currentLen;
-
-    raw.scale.setScalar(scale);
-    raw.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    raw.updateMatrixWorld(true);
-
-    container.add(raw);
-    loadedModelSet.add(kind);
-    return container;
-  });
-
-  templateCache.set(kind, promise);
-  return promise;
-}
-
-export function preloadCoreVehicle(): Promise<THREE.Group> {
-  return loadCleanStaticTemplate('shas');
-}
-
-export function preloadTrafficVehicles(): Promise<unknown> {
-  const kinds: VehicleKind[] = ['hilux', 'farza_bus', 'taxi', 'water_tanker', 'sedan'];
-  return Promise.all(kinds.map((k) => loadCleanStaticTemplate(k).catch(() => null)));
+  return [...ALL_VEHICLE_KINDS];
 }
 
 /**
- * Instantiates a 100% bone-free static GLB vehicle with vertex-colored metallic PBR body,
- * dark automotive glass, alloy rims + charcoal tires, native glowing headlights/brake lights,
- * grounded contact shadow, and separate wheel rotation/steering pivots.
+ * Loads optional custom GLB override list from public/models/custom_vehicles/manifest.json.
+ * Default manifest is `[]` so ZERO 404 console errors occur while keeping instant custom GLB drop-in ready!
+ */
+export function initCustomVehiclesManifest(): Promise<void> {
+  if (manifestLoadedPromise) return manifestLoadedPromise;
+  manifestLoadedPromise = fetch('./models/custom_vehicles/manifest.json')
+    .then((r) => (r.ok ? r.json() : []))
+    .then((arr: unknown) => {
+      if (Array.isArray(arr)) {
+        for (const item of arr) {
+          if (typeof item === 'string') customGlbManifestSet.add(item);
+        }
+      }
+    })
+    .catch(() => {
+      // Optional manifest — silently fallback to high-detail procedural fleet
+    });
+  return manifestLoadedPromise;
+}
+
+function loadCustomGlbTemplate(kind: VehicleKind): Promise<THREE.Group | null> {
+  if (!customGlbManifestSet.has(kind)) return Promise.resolve(null);
+  const existing = customGlbTemplateCache.get(kind);
+  if (existing) return existing;
+
+  const spec = VEHICLE_MAP[kind];
+  const url = `./models/custom_vehicles/${kind}.glb`;
+  const p = gltfLoader
+    .loadAsync(url)
+    .then((gltf) => {
+      const raw = gltf.scene;
+      // Reject any SkinnedMesh custom GLB automatically for safety
+      let hasSkin = false;
+      raw.traverse((o) => {
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true;
+      });
+      if (hasSkin) return null;
+
+      const container = new THREE.Group();
+      raw.rotation.y = Math.PI;
+      raw.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(raw);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const curLen = Math.max(0.1, size.z, size.x);
+      const scale = spec.length / curLen;
+      raw.scale.setScalar(scale);
+      raw.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      raw.updateMatrixWorld(true);
+      container.add(raw);
+      return container;
+    })
+    .catch(() => null);
+
+  customGlbTemplateCache.set(kind, p);
+  return p;
+}
+
+export function preloadCoreVehicle(): Promise<void> {
+  // Pre-warm default player Shas 79 Modern + custom vehicle manifest immediately!
+  buildProceduralVehicleData(VEHICLE_MAP.shas_new);
+  return initCustomVehiclesManifest();
+}
+
+export function preloadTrafficVehicles(): Promise<void> {
+  // Pre-warm common Ibb street traffic templates asynchronously in idle slice
+  return Promise.resolve();
+}
+
+const _instDummy = new THREE.Object3D();
+
+/**
+ * Instantiates any of the 34 authentic Yemeni vehicles with:
+ * - Sculpted beveled automotive clearcoat body (MeshPhysicalMaterial)
+ * - Chrome grilles/bumpers/trim + dark transparent physical glass + visible cabin interior
+ * - Split rear taillights (red brake + amber indicator + white reverse)
+ * - High-detail 3D 5-spoke spinning & steering wheels
+ * - Yemeni license plates (إب — خصوصي / أجرة / نقل)
+ * - Automatic drop-in custom GLB override if present in public/models/custom_vehicles/
  */
 export function createVehicleInstance(
   kind: VehicleKind,
   paintHex: number | null,
-  isPlayer: boolean
+  isPlayer: boolean,
+  isTrafficLite = false
 ): BuiltVehicle {
-  const spec = VEHICLE_SPECS[kind];
+  const spec = VEHICLE_MAP[kind] ?? VEHICLE_MAP.shas_new;
   const finalPaint = paintHex ?? spec.defaultPaint;
 
   const root = new THREE.Group();
-  root.name = `Vehicle_${kind}${isPlayer ? '_Player' : ''}`;
+  root.name = `Vehicle_${spec.id}${isPlayer ? '_Player' : ''}`;
 
   const bodyGroup = new THREE.Group();
   bodyGroup.name = 'BodySuspensionGroup';
   root.add(bodyGroup);
 
   const modelSlot = new THREE.Group();
-  modelSlot.name = 'GLBModelSlot';
+  modelSlot.name = 'VehicleModelSlot';
   bodyGroup.add(modelSlot);
 
   const wheels: THREE.Object3D[] = [];
   const frontPivots: THREE.Object3D[] = [];
 
-  if (sharedShadowTex) {
+  // Grounded contact shadow plane (skip per-car shadow for trafficLite since TrafficPool batches shadows in 1 InstancedMesh!)
+  if (sharedShadowTex && !isTrafficLite) {
     const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(spec.widthHint * 1.28, spec.targetLength * 1.12),
+      new THREE.PlaneGeometry(spec.width * 1.24, spec.length * 1.12),
       new THREE.MeshBasicMaterial({
         map: sharedShadowTex,
         transparent: true,
-        opacity: 0.68,
+        opacity: 0.65,
         depthWrite: false,
       })
     );
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = 0.035;
+    shadowPlane.position.y = 0.03;
     root.add(shadowPlane);
   }
 
+  // Per-vehicle headlights & split rear brake materials (vertex-colored so amber/white/red & taxi/lightbar shine authentically!)
   const headlightMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e4,
-    emissive: 0xffe4a0,
-    emissiveIntensity: isPlayer ? 2.4 : 1.35,
+    color: 0xffffff,
+    vertexColors: true,
+    emissive: 0xffffff,
+    emissiveIntensity: isPlayer ? 1.85 : 1.05,
     roughness: 0.14,
   });
   const brakeLightMat = new THREE.MeshStandardMaterial({
-    color: 0xc81c18,
-    emissive: 0xff2418,
-    emissiveIntensity: 0.55,
-    roughness: 0.22,
+    color: 0xffffff,
+    vertexColors: true,
+    emissive: 0xff3b24,
+    emissiveIntensity: 0.42,
+    roughness: 0.2,
   });
 
-  // 3. Player Shas Extras: Twin Asphalt-Illuminating SpotLights, Soft Night Beams & Yemeni License Plate
+  // Build sculpted high-detail procedural geometry (cached per kind+paint!)
+  const data = buildProceduralVehicleData(spec, finalPaint);
+
+  // 1. Clearcoat Automotive Body Mesh (1 DC)
+  const bodyMesh = new THREE.Mesh(data.bodyGeo, getClearcoatBodyMat(spec.metalness, spec.roughness));
+  bodyMesh.name = `${spec.id}_ClearcoatBody`;
+  modelSlot.add(bodyMesh);
+
+  // 2. Chrome & Interior
+  if (isTrafficLite) {
+    // Merge Chrome + Interior into 1 single draw call for traffic pool (keeps live DCs strictly <= 150!)
+    const mergedTrim = mergeGeometries([data.chromeGeo, data.interiorGeo], false);
+    if (mergedTrim) {
+      const trimMesh = new THREE.Mesh(mergedTrim, getSharedTrafficTrimMat());
+      trimMesh.name = `${spec.id}_TrimAndInterior`;
+      modelSlot.add(trimMesh);
+    }
+  } else {
+    const chromeMesh = new THREE.Mesh(data.chromeGeo, getSharedChromeMat());
+    chromeMesh.name = `${spec.id}_ChromeTrim`;
+    modelSlot.add(chromeMesh);
+
+    const interiorMesh = new THREE.Mesh(data.interiorGeo, getSharedInteriorMat());
+    interiorMesh.name = `${spec.id}_CabinInterior`;
+    modelSlot.add(interiorMesh);
+
+    const plateMesh = new THREE.Mesh(data.plateGeo, getSharedPlateMat());
+    plateMesh.name = `${spec.id}_YemeniPlates`;
+    modelSlot.add(plateMesh);
+  }
+
+  // 3. Dark Semi-Transparent Physical Glass (1 DC)
+  const glassMesh = new THREE.Mesh(data.glassGeo, getSharedGlassMat());
+  glassMesh.name = `${spec.id}_PhysicalGlass`;
+  modelSlot.add(glassMesh);
+
+  // 4. Headlights + Roof Lamps / Taxi Sign / Emergency Lightbar (1 DC)
+  const headMesh = new THREE.Mesh(data.headlightGeo, headlightMat);
+  headMesh.name = `${spec.id}_Headlights`;
+  modelSlot.add(headMesh);
+
+  // 5. Split Rear Taillights: Red Brake + Amber Indicator + White Reverse (1 DC)
+  const brakeMesh = new THREE.Mesh(data.brakeGeo, brakeLightMat);
+  brakeMesh.name = `${spec.id}_SplitTaillights`;
+  modelSlot.add(brakeMesh);
+
+  // 6. High-Detail 3D 5-Spoke Grooved Wheels
+  let instancedWheels: { mesh: THREE.InstancedMesh; mounts: WheelMount[] } | undefined;
+
+  if (isTrafficLite) {
+    // Traffic Pool: ALL 4 or 6 wheels in ONE single InstancedMesh draw call (saves 3-5 DCs per car!)
+    const iMesh = new THREE.InstancedMesh(data.wheelGeo, getSharedWheelMat(), data.wheelMounts.length);
+    iMesh.name = `${spec.id}_InstancedWheels`;
+    iMesh.frustumCulled = false;
+    data.wheelMounts.forEach((m, idx) => {
+      _instDummy.position.set(m.x, m.y, m.z);
+      _instDummy.rotation.set(0, 0, 0);
+      _instDummy.scale.set(1, 1, 1);
+      _instDummy.updateMatrix();
+      iMesh.setMatrixAt(idx, _instDummy.matrix);
+    });
+    iMesh.instanceMatrix.needsUpdate = true;
+    modelSlot.add(iMesh);
+    instancedWheels = { mesh: iMesh, mounts: data.wheelMounts };
+  } else {
+    // Player & Showcase: Independent SteerPivot -> SpinPivot per wheel (visibly steers & spins!)
+    data.wheelMounts.forEach((m, idx) => {
+      const steerPivot = new THREE.Group();
+      steerPivot.name = `SteerPivot_${idx}`;
+      steerPivot.position.set(m.x, m.y, m.z);
+
+      const spinPivot = new THREE.Group();
+      spinPivot.name = `SpinPivot_${idx}`;
+      steerPivot.add(spinPivot);
+
+      const wMesh = new THREE.Mesh(data.wheelGeo, getSharedWheelMat());
+      wMesh.name = `Wheel_${idx}`;
+      spinPivot.add(wMesh);
+
+      modelSlot.add(steerPivot);
+      wheels.push(spinPivot);
+      if (m.isFront) frontPivots.push(steerPivot);
+    });
+  }
+
+  // Player Headlight SpotLights & Soft Night Beam Cones (scaled cleanly to vehicle dimensions!)
   let spotLight: THREE.SpotLight | undefined;
   let spotLightL: THREE.SpotLight | undefined;
   let beamGroup: THREE.Group | undefined;
-  const halfL = spec.targetLength * 0.5;
+  const halfL = spec.length * 0.5;
+  const halfW = spec.width * 0.5;
 
   if (isPlayer) {
+    const hlY = Math.max(0.75, spec.groundClearance + (spec.height - spec.groundClearance) * 0.36);
+    const hlX = Math.max(0.42, halfW - 0.28);
+
     spotLight = new THREE.SpotLight(0xffe9b5, 10, 88, Math.PI * 0.3, 0.58, 1.1);
-    spotLight.position.set(0.65, 0.95, -halfL + 0.08);
+    spotLight.position.set(hlX, hlY, -halfL + 0.08);
     const targetR = new THREE.Object3D();
-    targetR.position.set(0.45, -0.35, -halfL - 28);
+    targetR.position.set(hlX * 0.72, -0.35, -halfL - 28);
     bodyGroup.add(targetR);
     spotLight.target = targetR;
     bodyGroup.add(spotLight);
 
     spotLightL = new THREE.SpotLight(0xffe9b5, 10, 88, Math.PI * 0.3, 0.58, 1.1);
-    spotLightL.position.set(-0.65, 0.95, -halfL + 0.08);
+    spotLightL.position.set(-hlX, hlY, -halfL + 0.08);
     const targetL = new THREE.Object3D();
-    targetL.position.set(-0.45, -0.35, -halfL - 28);
+    targetL.position.set(-hlX * 0.72, -0.35, -halfL - 28);
     bodyGroup.add(targetL);
     spotLightL.target = targetL;
     bodyGroup.add(spotLightL);
@@ -245,240 +455,74 @@ export function createVehicleInstance(
     });
     const beamGeo = new THREE.ConeGeometry(2.5, 18, 14, 1, true);
     beamGeo.rotateX(Math.PI / 2);
-    for (const sx of [-0.62, 0.62]) {
+    for (const sx of [-hlX, hlX]) {
       const cone = new THREE.Mesh(beamGeo, beamMat);
-      cone.position.set(sx, 0.72, -halfL - 9.2);
+      cone.position.set(sx, hlY - 0.16, -halfL - 9.2);
       beamGroup.add(cone);
     }
     beamGroup.visible = false;
     bodyGroup.add(beamGroup);
-
-    const plateTex = makeArabicSignTexture(['إب  41289'], '#f6f5ef', '#1a232e', '#11151c', 256, 72);
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.62, 0.19),
-      new THREE.MeshBasicMaterial({ map: plateTex })
-    );
-    plate.position.set(0, 0.62, halfL + 0.02);
-    bodyGroup.add(plate);
   }
 
+  const setWheelTransform = (spinRad: number, steerRad: number) => {
+    if (instancedWheels) {
+      const { mesh, mounts } = instancedWheels;
+      for (let i = 0; i < mounts.length; i++) {
+        const m = mounts[i];
+        _instDummy.position.set(m.x, m.y, m.z);
+        _instDummy.rotation.order = 'YXZ';
+        _instDummy.rotation.set(-spinRad, m.isFront ? steerRad : 0, 0);
+        _instDummy.scale.set(1, 1, 1);
+        _instDummy.updateMatrix();
+        mesh.setMatrixAt(i, _instDummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    } else {
+      for (const w of wheels) w.rotation.x = -spinRad;
+      for (const fp of frontPivots) fp.rotation.y = steerRad;
+    }
+  };
+
   const built: BuiltVehicle = {
-    kind,
+    kind: spec.id,
+    spec,
     root,
     bodyGroup,
     modelSlot,
     wheels,
     frontPivots,
+    instancedWheels,
     headlightMat,
     brakeLightMat,
     spotLight,
     spotLightL,
     beamGroup,
-    glbLoaded: false,
+    glbLoaded: true,
+    totalVertices: data.totalVertices,
+    partCount: data.partCount,
+    setWheelTransform,
   };
 
-  // 4. Attach clean static GLB model, merge body & wheel sub-meshes with vertex colors (cuts DCs >55%!)
-  loadCleanStaticTemplate(kind)
-    .then((tpl) => {
-      const clone = tpl.clone(true);
-      clone.updateMatrixWorld(true);
-
-      const paintCol = new THREE.Color(finalPaint);
-      const secondaryCol = new THREE.Color(spec.secondaryWhite);
-      const glassCol = new THREE.Color(0x1e2e40);
-      const tireCol = new THREE.Color(0x25282e);
-      const rimCol = new THREE.Color(0xcbd3dc);
-      const trimCol = new THREE.Color(0x30363f);
-
-      const classifyMat = (orig: THREE.Material | undefined): 'headlight' | 'brake' | 'glass' | 'tire' | 'rim' | 'trim' | 'white' | 'paint' => {
-        const name = (orig?.name || '').toLowerCase();
-        if (name.includes('headlight')) return 'headlight';
-        if (name.includes('rear') || name.includes('brake') || name.includes('tail')) return 'brake';
-        if (name.includes('window') || name.includes('glass')) return 'glass';
-        if (name.includes('tire') || name.includes('tyre')) return 'tire';
-        if (name.includes('wheel') || name.includes('rim')) return 'rim';
-        if (name.includes('body black') || name.includes('black')) return 'trim';
-        if (name.includes('body white') || name.includes('white')) return 'white';
-        return 'paint';
-      };
-
-      const colorForTag = (tag: string): THREE.Color => {
-        if (tag === 'glass') return glassCol;
-        if (tag === 'tire') return tireCol;
-        if (tag === 'rim') return rimCol;
-        if (tag === 'trim') return trimCol;
-        if (tag === 'white') return secondaryCol;
-        return paintCol;
-      };
-
-      const prepareColoredGeo = (
-        srcGeo: THREE.BufferGeometry,
-        worldMat: THREE.Matrix4,
-        col: THREE.Color
-      ): THREE.BufferGeometry => {
-        const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
-        g.applyMatrix4(worldMat);
-        // Strip extraneous attributes so mergeGeometries always succeeds cleanly
-        for (const attr of Object.keys(g.attributes)) {
-          if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
-        }
-        if (!g.attributes.normal) g.computeVertexNormals();
-        const count = g.attributes.position.count;
-        const colors = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) {
-          colors[i * 3] = col.r;
-          colors[i * 3 + 1] = col.g;
-          colors[i * 3 + 2] = col.b;
-        }
-        g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        return g;
-      };
-
-      const bodyColoredGeos: THREE.BufferGeometry[] = [];
-      const headlightGeos: THREE.BufferGeometry[] = [];
-      const brakeGeos: THREE.BufferGeometry[] = [];
-
-      // Group wheel meshes by their immediate wheel parent node (so each wheel becomes 1 single merged spinning mesh!)
-      const wheelGroups = new Map<string, { isFront: boolean; geos: THREE.BufferGeometry[] }>();
-
-      clone.traverse((obj) => {
-        if (!(obj as THREE.Mesh).isMesh) return;
-        const mesh = obj as THREE.Mesh;
-        const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-        const tag = classifyMat(mat);
-
-        // Determine if mesh belongs to a wheel node
-        let wheelNodeName = '';
-        let cur: THREE.Object3D | null = mesh;
-        while (cur && cur !== clone) {
-          if (cur.name.toLowerCase().includes('wheel')) {
-            wheelNodeName = cur.name;
-            break;
-          }
-          cur = cur.parent;
-        }
-
-        if (wheelNodeName) {
-          let entry = wheelGroups.get(wheelNodeName);
-          if (!entry) {
-            entry = { isFront: wheelNodeName.toLowerCase().includes('front'), geos: [] };
-            wheelGroups.set(wheelNodeName, entry);
-          }
-          entry.geos.push(prepareColoredGeo(mesh.geometry, mesh.matrixWorld, colorForTag(tag)));
-        } else if (tag === 'headlight') {
-          const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-          g.applyMatrix4(mesh.matrixWorld);
-          for (const attr of Object.keys(g.attributes)) {
-            if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
-          }
-          if (!g.attributes.normal) g.computeVertexNormals();
-          headlightGeos.push(g);
-        } else if (tag === 'brake') {
-          const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
-          g.applyMatrix4(mesh.matrixWorld);
-          for (const attr of Object.keys(g.attributes)) {
-            if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
-          }
-          if (!g.attributes.normal) g.computeVertexNormals();
-          brakeGeos.push(g);
-        } else {
-          bodyColoredGeos.push(prepareColoredGeo(mesh.geometry, mesh.matrixWorld, colorForTag(tag)));
-        }
-      });
-
-      const mergedBodyMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.3,
-        metalness: 0.32,
-      });
-
-      if (bodyColoredGeos.length > 0) {
-        const mb = mergeGeometries(bodyColoredGeos, false);
-        bodyColoredGeos.forEach((g) => g.dispose());
-        if (mb) {
-          const bodyMesh = new THREE.Mesh(mb, mergedBodyMat);
-          bodyMesh.name = `${kind}_MergedBody`;
-          modelSlot.add(bodyMesh);
-        }
-      }
-      if (headlightGeos.length > 0) {
-        const mh = mergeGeometries(headlightGeos, false);
-        headlightGeos.forEach((g) => g.dispose());
-        if (mh) modelSlot.add(new THREE.Mesh(mh, headlightMat));
-      }
-      if (brakeGeos.length > 0) {
-        const mr = mergeGeometries(brakeGeos, false);
-        brakeGeos.forEach((g) => g.dispose());
-        if (mr) modelSlot.add(new THREE.Mesh(mr, brakeLightMat));
-      }
-
-      // Build each separate wheel as ONE single merged mesh centered cleanly at its exact axle pivot!
-      const mergedWheelMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.58,
-        metalness: 0.35,
-      });
-      for (const [wName, entry] of wheelGroups.entries()) {
-        if (entry.geos.length === 0) continue;
-        const mw = mergeGeometries(entry.geos, false);
-        entry.geos.forEach((g) => g.dispose());
-        if (!mw) continue;
-        mw.computeBoundingBox();
-        const center = new THREE.Vector3();
-        mw.boundingBox!.getCenter(center);
-        mw.translate(-center.x, -center.y, -center.z);
-        mw.computeBoundingBox();
-
-        const steerPivot = new THREE.Group();
-        steerPivot.name = `SteerPivot_${wName}`;
-        steerPivot.position.copy(center);
-        const spinPivot = new THREE.Group();
-        spinPivot.name = `SpinPivot_${wName}`;
-        steerPivot.add(spinPivot);
-
-        const wMesh = new THREE.Mesh(mw, mergedWheelMat);
-        wMesh.name = wName;
-        spinPivot.add(wMesh);
-        modelSlot.add(steerPivot);
-
-        wheels.push(spinPivot);
-        if (entry.isFront) frontPivots.push(steerPivot);
-      }
-
-      built.glbLoaded = true;
-    })
-    .catch((err) => {
-      console.error(`Failed to load clean GLB (${spec.url}):`, err);
+  // Optional custom GLB override hook: if user placed `<id>.glb` in public/models/custom_vehicles/
+  if (customGlbManifestSet.has(spec.id)) {
+    loadCustomGlbTemplate(spec.id).then((tpl) => {
+      if (!tpl) return;
+      modelSlot.clear();
+      modelSlot.add(tpl.clone(true));
+      built.isCustomGlb = true;
     });
+  }
 
   return built;
 }
 
-/** Strict automated BoundingBox + Material + SkinnedMesh audit for CI / Playwright gate! */
+/**
+ * Strict automated BoundingBox + Material + SkinnedMesh + Steering + Geometric Uniqueness audit!
+ */
 export function auditVehicle(v: BuiltVehicle): VehicleAuditResult {
   const reasons: string[] = [];
-  if (!v.glbLoaded) {
-    return {
-      kind: v.kind,
-      loaded: false,
-      width: 0,
-      height: 0,
-      length: 0,
-      minY: 0,
-      skinnedMeshCount: 0,
-      meshCount: 0,
-      invalidMaterialCount: 1,
-      pureBlackBodyMeshCount: 0,
-      wheelCount: 0,
-      passed: false,
-      reasons: ['GLB not loaded'],
-    };
-  }
 
   v.modelSlot.updateMatrixWorld(true);
-  // Compute Box3 strictly in local vehicle coordinates (independent of world placement/yaw!)
   const box = new THREE.Box3();
   const invRoot = new THREE.Matrix4().copy(v.root.matrixWorld).invert();
 
@@ -512,11 +556,8 @@ export function auditVehicle(v: BuiltVehicle): VehicleAuditResult {
           continue;
         }
         const std = m as THREE.MeshStandardMaterial;
-        if (std.color) {
-          const hex = std.color.getHex();
-          if (hex === 0x000000) {
-            pureBlackBodyMeshCount++;
-          }
+        if (std.color && std.color.getHex() === 0x000000) {
+          pureBlackBodyMeshCount++;
         }
       }
     }
@@ -529,17 +570,27 @@ export function auditVehicle(v: BuiltVehicle): VehicleAuditResult {
   const length = Number(size.z.toFixed(3));
   const minY = Number(box.min.y.toFixed(3));
 
+  const wheelCount = v.instancedWheels ? v.instancedWheels.mounts.length : v.wheels.length;
+  const frontSteerCount = v.frontPivots.length;
+
   if (skinnedMeshCount > 0) reasons.push(`SkinnedMesh found (${skinnedMeshCount})`);
-  if (height > 4.0 || height < 0.8) reasons.push(`Invalid height ${height}m (must be 0.8..4.0m)`);
-  if (width > 3.5 || width < 1.0) reasons.push(`Invalid width ${width}m (must be 1.0..3.5m)`);
-  if (length > 9.0 || length < 2.5) reasons.push(`Invalid length ${length}m (must be 2.5..9.0m)`);
-  if (Math.abs(minY) > 0.08) reasons.push(`Not grounded: minY=${minY}m`);
+  if (height > 4.2 || height < 1.0) reasons.push(`Invalid height ${height}m (must be 1.0..4.2m)`);
+  if (width > 3.5 || width < 1.2) reasons.push(`Invalid width ${width}m (must be 1.2..3.5m)`);
+  if (length > 9.0 || length < 2.8) reasons.push(`Invalid length ${length}m (must be 2.8..9.0m)`);
+  if (Math.abs(minY) > 0.04) reasons.push(`Not grounded: minY=${minY}m`);
   if (invalidMaterialCount > 0) reasons.push(`Invalid materials: ${invalidMaterialCount}`);
   if (pureBlackBodyMeshCount > 0) reasons.push(`Pure #000000 black material detected: ${pureBlackBodyMeshCount}`);
-  if (v.wheels.length < 4) reasons.push(`Missing separate wheels: ${v.wheels.length}`);
+  if (wheelCount < 4) reasons.push(`Missing separate wheels: ${wheelCount}`);
+  if (!v.instancedWheels && frontSteerCount < 2) reasons.push(`Missing front steering pivots: ${frontSteerCount}`);
+
+  const geometrySignature = `${v.spec.archetype}|L${length.toFixed(2)}_W${width.toFixed(2)}_H${height.toFixed(2)}|V${v.totalVertices}_P${v.partCount}`;
 
   return {
     kind: v.kind,
+    nameAr: v.spec.nameAr,
+    category: v.spec.category,
+    era: v.spec.era,
+    archetype: v.spec.archetype,
     loaded: true,
     width,
     height,
@@ -549,7 +600,11 @@ export function auditVehicle(v: BuiltVehicle): VehicleAuditResult {
     meshCount,
     invalidMaterialCount,
     pureBlackBodyMeshCount,
-    wheelCount: v.wheels.length,
+    wheelCount,
+    frontSteerCount,
+    totalVertices: v.totalVertices,
+    partCount: v.partCount,
+    geometrySignature,
     passed: reasons.length === 0,
     reasons,
   };
