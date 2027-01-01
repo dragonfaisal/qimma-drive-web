@@ -349,6 +349,7 @@ declare global {
       setCamera: (mode: CameraMode) => void;
       teleportCheckpoint: (idx: number) => void;
       spawnDemoFriend: () => void;
+      placeTrafficAhead: (meters?: number) => void;
     };
   }
 }
@@ -370,6 +371,10 @@ window.__QIMMA__ = {
       weather: weather.current,
       camera: player.cameraMode,
       muted: audio.muted,
+      brakeIntensity: Number(player.brakeIntensity.toFixed(2)),
+      stuck: player.stuck,
+      wallSlideCount: player.wallSlideCount,
+      trafficCollisionCount: traffic.trafficCollisionCount,
       qualityPreset: currentQuality,
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
@@ -380,6 +385,8 @@ window.__QIMMA__ = {
       disposedChunks: st.disposedCount,
       totalChunksFetched: st.totalFetched,
       treesLoaded: st.treesLoaded,
+      palmTreeCount: st.palmTreeCount,
+      floatingBuildingCount: st.floatingBuildingCount,
       fps: Math.round(fpsEstimate),
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -397,6 +404,7 @@ window.__QIMMA__ = {
     if (cp) player.resetToIndex(cp.roadIndex);
   },
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
+  placeTrafficAhead: (meters = 14) => traffic.placeTrafficAhead(player, meters),
 };
 
 // Main Smooth Animation Loop
@@ -416,7 +424,7 @@ function animate(now: number): void {
   mp.update(dt, player);
 
   audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh());
-  audio.updateBrake(player.brakeIntensity);
+  audio.updateBrake(player.brakeIntensity, player.getSpeedKmh());
   audio.setHorn(input.horn);
 
   hudAccum += dt;

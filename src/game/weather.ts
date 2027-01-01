@@ -100,18 +100,18 @@ export class WeatherSystem {
     world.asphaltMat.color.setHex(isRain ? 0x9aa4b0 : 0xffffff);
 
     if (id === 'sunset') {
-      // Default: Golden Ibb Sunset (غروب إب الذهبي — warm, vivid, crystal clear!)
-      this.skyMat.uniforms.topColor.value.setHex(0x365285);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xf3a361);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x524634);
-      this.scene.fog = new THREE.FogExp2(0xe2a270, 0.0017);
-      this.hemiLight.color.setHex(0xffdfc0);
-      this.hemiLight.groundColor.setHex(0x4b4a36);
-      this.hemiLight.intensity = 1.05;
-      this.sunLight.color.setHex(0xffbe78);
-      this.sunLight.intensity = 2.05;
-      this.sunLight.position.set(140, 56, -95);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.55));
+      // Default: Golden Ibb Sunset over lush green highland terraces!
+      this.skyMat.uniforms.topColor.value.setHex(0x32558a);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xf2a866);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x344a2a);
+      this.scene.fog = new THREE.FogExp2(0xd8a87a, 0.00145);
+      this.hemiLight.color.setHex(0xffe5c8);
+      this.hemiLight.groundColor.setHex(0x2f5428);
+      this.hemiLight.intensity = 1.15;
+      this.sunLight.color.setHex(0xffc988);
+      this.sunLight.intensity = 2.0;
+      this.sunLight.position.set(140, 62, -95);
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.52));
       world.lampBulbMat.emissiveIntensity = 1.6;
       this.lampLightEnergy = 10;
       player.setHeadlights(true, false);
@@ -120,27 +120,27 @@ export class WeatherSystem {
       this.skyMat.uniforms.topColor.value.setHex(0x060b18);
       this.skyMat.uniforms.horizonColor.value.setHex(0x131d36);
       this.skyMat.uniforms.bottomColor.value.setHex(0x080c14);
-      this.scene.fog = new THREE.FogExp2(0x10182b, 0.0026);
+      this.scene.fog = new THREE.FogExp2(0x10182b, 0.0024);
       this.hemiLight.color.setHex(0x506896);
-      this.hemiLight.groundColor.setHex(0x121622);
-      this.hemiLight.intensity = 0.34;
+      this.hemiLight.groundColor.setHex(0x101a16);
+      this.hemiLight.intensity = 0.36;
       this.sunLight.color.setHex(0x7d9bd6);
-      this.sunLight.intensity = 0.36;
+      this.sunLight.intensity = 0.38;
       this.sunLight.position.set(-90, 95, 80);
       world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.95));
       world.lampBulbMat.emissiveIntensity = 3.8;
       this.lampLightEnergy = 28;
       player.setHeadlights(true, true);
     } else if (id === 'morning') {
-      this.skyMat.uniforms.topColor.value.setHex(0x3576c4);
-      this.skyMat.uniforms.horizonColor.value.setHex(0xbcdaf2);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x586b4f);
-      this.scene.fog = new THREE.FogExp2(0xbcd6ea, 0.0016);
-      this.hemiLight.color.setHex(0xd6ebff);
-      this.hemiLight.groundColor.setHex(0x475c3a);
-      this.hemiLight.intensity = 0.85;
-      this.sunLight.color.setHex(0xfff4de);
-      this.sunLight.intensity = 1.9;
+      this.skyMat.uniforms.topColor.value.setHex(0x2c74c8);
+      this.skyMat.uniforms.horizonColor.value.setHex(0xc2e2f8);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x3a6432);
+      this.scene.fog = new THREE.FogExp2(0xc0dcf0, 0.0014);
+      this.hemiLight.color.setHex(0xdcf0ff);
+      this.hemiLight.groundColor.setHex(0x325e2c);
+      this.hemiLight.intensity = 0.95;
+      this.sunLight.color.setHex(0xfff6e2);
+      this.sunLight.intensity = 1.95;
       this.sunLight.position.set(85, 130, 65);
       world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.05));
       world.lampBulbMat.emissiveIntensity = 0.15;
@@ -148,15 +148,15 @@ export class WeatherSystem {
       player.setHeadlights(false, false);
     } else {
       // Light Ibb Mountain Rain (مطر خفيف)
-      this.skyMat.uniforms.topColor.value.setHex(0x3f5062);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x7b8c9c);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x3c4740);
-      this.scene.fog = new THREE.FogExp2(0x758594, 0.0036);
-      this.hemiLight.color.setHex(0xa8bdd0);
-      this.hemiLight.groundColor.setHex(0x364238);
-      this.hemiLight.intensity = 0.72;
+      this.skyMat.uniforms.topColor.value.setHex(0x3d5163);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x7a8e9c);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x2c422c);
+      this.scene.fog = new THREE.FogExp2(0x748794, 0.0032);
+      this.hemiLight.color.setHex(0xaec4d4);
+      this.hemiLight.groundColor.setHex(0x284028);
+      this.hemiLight.intensity = 0.78;
       this.sunLight.color.setHex(0xd4e2f0);
-      this.sunLight.intensity = 1.05;
+      this.sunLight.intensity = 1.1;
       this.sunLight.position.set(45, 110, -40);
       world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.85));
       world.lampBulbMat.emissiveIntensity = 2.2;

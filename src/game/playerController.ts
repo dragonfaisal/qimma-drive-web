@@ -25,6 +25,12 @@ export class PlayerController {
   roadIndex = 0;
   lastProjection: RoadProjection;
 
+  // Collision & anti-stuck telemetry (Sprint A verification!)
+  wallSlideCount = 0;
+  stuck = false;
+  private stuckTimer = 0;
+  private lastCheckPos = new THREE.Vector3();
+
   // Free orbit state
   private orbitYaw = 0;
   private orbitPitch = 0.24;
@@ -32,7 +38,9 @@ export class PlayerController {
   private lastOrbitX = 0;
   private lastOrbitY = 0;
 
-  // Suspension body roll & pitch + dynamic chase camera lag ("محاكي اليمن" feel!)
+  // Weighty suspension & smooth input feel
+  private throttleSmooth = 0;
+  private brakeSmooth = 0;
   private bodyPitch = 0;
   private bodyRoll = 0;
   private camYawLag = 0;
@@ -52,7 +60,6 @@ export class PlayerController {
     this.lastProjection = corridor.projectXZ(corridor.points[startIdx].x, corridor.points[startIdx].z, startIdx);
     this.resetToIndex(startIdx);
 
-    // Drag canvas in Free 360 camera mode
     canvas.addEventListener('pointerdown', (e) => {
       if (this.cameraMode !== 'free') return;
       this.orbitPointerId = e.pointerId;
@@ -76,13 +83,18 @@ export class PlayerController {
   resetToIndex(idx: number): void {
     const s = this.corridor.sampleAtIndex(idx);
     this.pos.copy(s.pos).addScaledVector(s.right, 2.2);
+    this.lastCheckPos.copy(this.pos);
     this.yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
     this.speed = 0;
     this.steerAngle = 0;
+    this.throttleSmooth = 0;
+    this.brakeSmooth = 0;
     this.brakeIntensity = 0;
     this.bodyPitch = 0;
     this.bodyRoll = 0;
     this.camYawLag = 0;
+    this.stuck = false;
+    this.stuckTimer = 0;
     this.roadPitchSmooth = s.pitch;
     this.roadIndex = idx;
     this.lastProjection = this.corridor.projectXZ(this.pos.x, this.pos.z, idx);
@@ -135,34 +147,38 @@ export class PlayerController {
     const cdt = Math.min(dt, 0.05);
     if (this.refuelCooldown > 0) this.refuelCooldown -= cdt;
 
-    // Silky Arcade-Sim Physics ("محاكي اليمن" feel: responsive, planted, zero flip/jitter!)
+    // Smooth pedal ramp gives realistic 4x4 Shas weight (never jerky or twitchy!)
+    this.throttleSmooth = THREE.MathUtils.lerp(this.throttleSmooth, input.throttle, Math.min(1, cdt * 7.5));
+    this.brakeSmooth = THREE.MathUtils.lerp(this.brakeSmooth, input.brake, Math.min(1, cdt * 9.0));
+
     const maxFwd = 33.5; // ~120 km/h
     const maxRev = -9.0; // ~32 km/h
-    const accelRate = this.fuelPct > 0.2 ? 15.8 : 4.2;
-    const brakeRate = 27.5;
-    const dragRate = 3.9;
+    const accelRate = this.fuelPct > 0.2 ? 14.2 : 4.2;
+    const brakeRate = 25.0;
+    const dragRate = 3.1;
 
     let accelFeel = 0;
     let hardBraking = 0;
 
-    if (input.throttle > 0.05) {
+    if (this.throttleSmooth > 0.04) {
       if (this.speed < -0.2) {
         this.speed = Math.min(0, this.speed + brakeRate * cdt);
-        accelFeel = 0.8;
+        accelFeel = 0.7;
       } else {
-        const taper = 1 - Math.max(0, this.speed / maxFwd) * 0.5;
-        this.speed = Math.min(maxFwd, this.speed + accelRate * taper * input.throttle * cdt);
-        accelFeel = 1.0 * taper;
+        const taper = 1 - Math.max(0, this.speed / maxFwd) * 0.48;
+        this.speed = Math.min(maxFwd, this.speed + accelRate * taper * this.throttleSmooth * cdt);
+        accelFeel = 1.0 * taper * this.throttleSmooth;
       }
-      this.fuelPct = Math.max(0, this.fuelPct - cdt * 0.06);
-    } else if (input.brake > 0.05) {
-      if (this.speed > 0.8) {
-        this.speed = Math.max(0, this.speed - brakeRate * input.brake * cdt);
-        accelFeel = -1.2;
-        hardBraking = this.speed > 7.5 ? input.brake : 0;
+      this.fuelPct = Math.max(0, this.fuelPct - cdt * 0.055);
+    } else if (this.brakeSmooth > 0.04) {
+      if (this.speed > 0.7) {
+        this.speed = Math.max(0, this.speed - brakeRate * this.brakeSmooth * cdt);
+        accelFeel = -1.1 * this.brakeSmooth;
+        // STRICT SPRINT A RULE: Brake sound ONLY on hard braking above 50 km/h!
+        hardBraking = this.getSpeedKmh() >= 50 && input.brake > 0.45 ? this.brakeSmooth : 0;
       } else {
-        this.speed = Math.max(maxRev, this.speed - 9.8 * input.brake * cdt);
-        accelFeel = -0.45;
+        this.speed = Math.max(maxRev, this.speed - 9.2 * this.brakeSmooth * cdt);
+        accelFeel = -0.4;
       }
     } else {
       if (Math.abs(this.speed) < 0.14) {
@@ -173,21 +189,20 @@ export class PlayerController {
     }
     this.brakeIntensity = hardBraking;
 
-    // Smooth non-twitchy speed-graduated steering
+    // Balanced non-twitchy speed-graduated steering
     const speedRatio = Math.min(1, Math.abs(this.speed) / 31);
-    const maxSteer = THREE.MathUtils.lerp(0.6, 0.24, speedRatio);
-    const steerLerp = Math.abs(input.steer) > 0.05 ? 7.8 : 11.5;
+    const maxSteer = THREE.MathUtils.lerp(0.55, 0.21, speedRatio);
+    const steerLerp = Math.abs(input.steer) > 0.05 ? 6.2 : 9.6;
     this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, input.steer * maxSteer, Math.min(1, cdt * steerLerp));
 
-    // Yaw rate scales cleanly with speed (zero wobble in reverse, planted on fast mountain bends!)
-    const turnGain = Math.min(1, Math.abs(this.speed) / 4.0);
+    // Smooth yaw turn proportional to speed (planted on mountain switchbacks!)
+    const turnGain = Math.min(1, Math.abs(this.speed) / 4.2);
     const dirSign = this.speed >= 0 ? 1 : -1;
-    const yawRate = this.steerAngle * 2.08 * turnGain * dirSign;
-    this.yaw += yawRate * cdt;
+    this.yaw += this.steerAngle * 2.02 * turnGain * dirSign * cdt;
 
     // Advance along heading (-sin(yaw), 0, -cos(yaw))
-    const fx = -Math.sin(this.yaw);
-    const fz = -Math.cos(this.yaw);
+    let fx = -Math.sin(this.yaw);
+    let fz = -Math.cos(this.yaw);
     this.pos.x += fx * this.speed * cdt;
     this.pos.z += fz * this.speed * cdt;
 
@@ -196,15 +211,61 @@ export class PlayerController {
     this.lastProjection = proj;
     this.roadIndex = proj.sample.index;
 
-    const maxLat = proj.sample.width * 0.5 + 1.85;
+    // =========================================================================
+    // PUSH-OUT + SMOOTH WALL-SLIDING GUARDRAIL BOUNDARY (ZERO STICKING!)
+    // =========================================================================
+    const maxLat = proj.sample.width * 0.5 + 1.35;
     if (Math.abs(proj.lateral) > maxLat) {
-      const clampedLat = Math.sign(proj.lateral) * maxLat;
-      this.pos.x = proj.sample.pos.x + proj.sample.right.x * clampedLat;
-      this.pos.z = proj.sample.pos.z + proj.sample.right.z * clampedLat;
-      if (Math.abs(this.speed) > 9) {
-        this.damagePct = Math.min(100, this.damagePct + Math.abs(this.speed) * 0.075);
-        this.speed *= 0.88;
+      this.wallSlideCount++;
+      const wallSign = Math.sign(proj.lateral);
+      // 1. Clean Push-Out strictly inside road shoulder (never touches buildings!)
+      const safeLat = wallSign * (maxLat - 0.06);
+      this.pos.x = proj.sample.pos.x + proj.sample.right.x * safeLat;
+      this.pos.z = proj.sample.pos.z + proj.sample.right.z * safeLat;
+
+      // 2. Smooth Wall-Sliding: gently align heading toward road tangent so car glides instead of wedging!
+      const roadDirSign = fx * proj.sample.tangent.x + fz * proj.sample.tangent.z >= 0 ? 1 : -1;
+      const targetYaw = Math.atan2(
+        -proj.sample.tangent.x * roadDirSign,
+        -proj.sample.tangent.z * roadDirSign
+      );
+      let dYaw = targetYaw - this.yaw;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      // Gently steer car away from the wall so pressing gas slides forward smoothly!
+      this.yaw += THREE.MathUtils.clamp(dYaw, -0.35, 0.35) * Math.min(1, cdt * 7.5);
+      fx = -Math.sin(this.yaw);
+      fz = -Math.cos(this.yaw);
+
+      // Gentle glancing friction (retains forward slide momentum, never dead-stops!)
+      if (Math.abs(this.speed) > 6) {
+        this.speed *= 0.94;
+        this.damagePct = Math.min(100, this.damagePct + Math.abs(this.speed) * 0.035);
       }
+    }
+
+    // Anti-Stuck Watchdog: guarantees player NEVER remains pinned when pressing gas!
+    if (input.throttle > 0.5) {
+      this.stuckTimer += cdt;
+      if (this.stuckTimer >= 0.65) {
+        const moved = this.pos.distanceTo(this.lastCheckPos);
+        if (moved < 0.45) {
+          // Gently slide laterally toward road center so car glides free!
+          const nudgeLat = proj.lateral * 0.72;
+          this.pos.x = proj.sample.pos.x + proj.sample.right.x * nudgeLat;
+          this.pos.z = proj.sample.pos.z + proj.sample.right.z * nudgeLat;
+          this.speed = Math.max(this.speed, 6.5);
+          this.stuck = false;
+        } else {
+          this.stuck = false;
+        }
+        this.stuckTimer = 0;
+        this.lastCheckPos.copy(this.pos);
+      }
+    } else {
+      this.stuckTimer = 0;
+      this.stuck = false;
+      this.lastCheckPos.copy(this.pos);
     }
 
     // Smooth elevation following
@@ -221,16 +282,15 @@ export class PlayerController {
       this.onRefuelToast?.(`⛽ ${nearestFuel.nameAr}: تم التزود بالوقود والإصلاح وحفظ النقطة!`);
     }
 
-    // Expressive Suspension Body Pitch & Roll (squats gently on gas, dives on brake, leans on turns!)
-    const targetPitch = -accelFeel * 0.036;
+    // Natural Suspension Body Roll & Pitch
+    const targetPitch = -accelFeel * 0.034;
     const targetRoll = -this.steerAngle * turnGain * (0.11 + speedRatio * 0.06);
-    this.bodyPitch = THREE.MathUtils.lerp(this.bodyPitch, targetPitch, Math.min(1, cdt * 7.5));
-    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, targetRoll, Math.min(1, cdt * 7.0));
+    this.bodyPitch = THREE.MathUtils.lerp(this.bodyPitch, targetPitch, Math.min(1, cdt * 7.0));
+    this.bodyRoll = THREE.MathUtils.lerp(this.bodyRoll, targetRoll, Math.min(1, cdt * 6.5));
 
-    // Subtle lateral camera swing on turns for dynamic "محاكي اليمن" driving sensation!
-    this.camYawLag = THREE.MathUtils.lerp(this.camYawLag, -this.steerAngle * turnGain * 0.16, Math.min(1, cdt * 4.5));
+    this.camYawLag = THREE.MathUtils.lerp(this.camYawLag, -this.steerAngle * turnGain * 0.15, Math.min(1, cdt * 4.5));
 
-    // Real GLB wheel spin + front wheel steering + red brake lights!
+    // Real GLB wheel spin + front steering + working red brake lights
     this.wheelSpin += (this.speed / 0.39) * cdt;
     this.vehicle.brakeLightMat.emissiveIntensity = input.brake > 0.05 ? 3.8 : 0.45;
     for (const w of this.vehicle.wheels) {
@@ -240,10 +300,23 @@ export class PlayerController {
       fp.rotation.y = this.steerAngle * 0.72;
     }
 
-    // Smooth road pitch along vehicle heading
     const headingDotTangent = fx * proj.sample.tangent.x + fz * proj.sample.tangent.z;
     const targetRoadPitch = proj.sample.pitch * headingDotTangent;
     this.roadPitchSmooth = THREE.MathUtils.lerp(this.roadPitchSmooth, targetRoadPitch, Math.min(1, cdt * 9.0));
+    this.syncTransform(this.roadPitchSmooth);
+  }
+
+  /** Called by TrafficAndEvents after smooth push-out separation to sync transform immediately */
+  syncPostCollision(): void {
+    const proj = this.corridor.projectXZ(this.pos.x, this.pos.z, this.roadIndex);
+    this.lastProjection = proj;
+    this.roadIndex = proj.sample.index;
+    const maxLat = proj.sample.width * 0.5 + 1.3;
+    if (Math.abs(proj.lateral) > maxLat) {
+      const clamped = Math.sign(proj.lateral) * maxLat;
+      this.pos.x = proj.sample.pos.x + proj.sample.right.x * clamped;
+      this.pos.z = proj.sample.pos.z + proj.sample.right.z * clamped;
+    }
     this.syncTransform(this.roadPitchSmooth);
   }
 
@@ -260,8 +333,7 @@ export class PlayerController {
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
 
-    // Dynamic speed-responsive FOV (62° cruising -> 70° fast highway feel!)
-    const targetFov = this.cameraMode === 'chase' ? 62 + Math.min(8, speedKmh * 0.075) : 64;
+    const targetFov = this.cameraMode === 'chase' ? 62 + Math.min(8, speedKmh * 0.072) : 64;
     if (Math.abs(camera.fov - targetFov) > 0.08) {
       camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, cdt * 4.5));
       camera.updateProjectionMatrix();
@@ -288,7 +360,6 @@ export class PlayerController {
       );
       desiredLook = new THREE.Vector3(this.pos.x, this.pos.y + 1.2, this.pos.z);
     } else {
-      // Dynamic Chase Camera with natural turn swing & speed pullback!
       const camYaw = this.yaw + this.camYawLag;
       const cfx = -Math.sin(camYaw);
       const cfz = -Math.cos(camYaw);

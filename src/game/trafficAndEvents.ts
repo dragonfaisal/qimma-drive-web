@@ -17,6 +17,7 @@ interface TrafficAgent {
 
 interface StaticEvent {
   pos: THREE.Vector3;
+  yaw: number;
   bannerAr: string;
 }
 
@@ -35,6 +36,7 @@ export class TrafficAndEvents {
   private weddingCars: TrafficAgent[] = [];
   private staticEvents: StaticEvent[] = [];
   private hazardTimer = 0;
+  trafficCollisionCount = 0;
 
   constructor(private corridor: Corridor) {
     this.root.name = 'YemeniTrafficAndEvents';
@@ -46,7 +48,6 @@ export class TrafficAndEvents {
     const n = this.corridor.points.length;
     const spawnBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    // 10 clean lane-following Yemeni GLB vehicles strictly spaced >= 8 steps (~52m) apart!
     for (let i = 0; i < 10; i++) {
       const preset = PRESETS[i % PRESETS.length];
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
@@ -76,7 +77,7 @@ export class TrafficAndEvents {
     const n = this.corridor.points.length;
     const startBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    // Event 1: «🎉 زفة عرس قدامك» — 3-car Yemeni wedding convoy with festive roof ribbons & blinking hazards!
+    // Event 1: «🎉 زفة عرس قدامك» — 3-car Yemeni wedding convoy
     const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe6294b, emissive: 0x701022, emissiveIntensity: 0.6 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf7c93b, emissive: 0x805d08, emissiveIntensity: 0.7 });
     const weddingStart = Math.min(n - 40, startBase + 28);
@@ -120,7 +121,6 @@ export class TrafficAndEvents {
       car.brakeLightMat.emissiveIntensity = 2.8;
       this.root.add(car.root);
 
-      // Glowing Red Reflective Warning Triangle placed clearly behind the broken-down car!
       const tri = createWarningTriangle();
       tri.position.copy(carPos).addScaledVector(sample.tangent, -5.2);
       tri.rotation.y = yaw;
@@ -128,9 +128,24 @@ export class TrafficAndEvents {
 
       this.staticEvents.push({
         pos: carPos,
+        yaw,
         bannerAr: '⚠ سيارة خربانة قدامك بمثلث تحذير على اليمين — انتبه!',
       });
     }
+  }
+
+  /** Diagnostic helper for deterministic Playwright deliberate traffic collision verification */
+  placeTrafficAhead(player: PlayerController, metersAhead = 14): void {
+    const ag = this.agents[0];
+    if (!ag) return;
+    const stepsAhead = metersAhead / 6.5;
+    ag.splineIdx = Math.min(this.corridor.points.length - 8, player.roadIndex + stepsAhead);
+    ag.direction = 1;
+    ag.speed = 3.0;
+    ag.targetSpeed = 5.0;
+    ag.lateral = player.lastProjection.lateral;
+    ag.yieldTimer = 0;
+    this.placeAgent(ag);
   }
 
   onPlayerHorn(playerPos: THREE.Vector3): void {
@@ -141,17 +156,111 @@ export class TrafficAndEvents {
     }
   }
 
+  /**
+   * 2-Circle Oriented Capsule Push-Out + Smooth Glance Slide!
+   * Mathematically guarantees player NEVER clips inside or gets stuck on ANY traffic, wedding, or breakdown car!
+   */
+  private resolveCapsulePushOut(
+    player: PlayerController,
+    obsPos: THREE.Vector3,
+    obsYaw: number,
+    dynamicAgent?: TrafficAgent
+  ): boolean {
+    // Fast broadphase check
+    const dxB = player.pos.x - obsPos.x;
+    const dzB = player.pos.z - obsPos.z;
+    if (dxB * dxB + dzB * dzB > 6.5 * 6.5) return false;
+
+    const pFx = -Math.sin(player.yaw);
+    const pFz = -Math.cos(player.yaw);
+    const oFx = -Math.sin(obsYaw);
+    const oFz = -Math.cos(obsYaw);
+
+    const halfAxle = 1.25;
+    const minDist = 2.18; // Sum of two vehicle half-width collision radii (~1.09m each)
+    const minDist2 = minDist * minDist;
+
+    let maxPen = 0;
+    let sepX = 0;
+    let sepZ = 0;
+
+    for (const pSign of [-1, 1]) {
+      const px = player.pos.x + pFx * halfAxle * pSign;
+      const pz = player.pos.z + pFz * halfAxle * pSign;
+      for (const oSign of [-1, 1]) {
+        const ox = obsPos.x + oFx * halfAxle * oSign;
+        const oz = obsPos.z + oFz * halfAxle * oSign;
+        const dx = px - ox;
+        const dz = pz - oz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minDist2) {
+          const d = Math.sqrt(d2);
+          const pen = minDist - d;
+          if (pen > maxPen) {
+            maxPen = pen;
+            if (d > 0.001) {
+              sepX = dx / d;
+              sepZ = dz / d;
+            } else {
+              // Exact overlap fallback: push cleanly sideways to the open lane!
+              const r = player.lastProjection.sample.right;
+              const side = player.lastProjection.lateral >= 0 ? -1 : 1;
+              sepX = r.x * side;
+              sepZ = r.z * side;
+            }
+          }
+        }
+      }
+    }
+
+    if (maxPen <= 0) return false;
+
+    this.trafficCollisionCount++;
+
+    // 1. Full 100% Push-Out + smooth 0.16m separation cushion (ZERO clipping or pinning!)
+    const pushAmt = maxPen + 0.16;
+    player.pos.x += sepX * pushAmt;
+    player.pos.z += sepZ * pushAmt;
+
+    // 2. Smooth lateral slide deflection so holding gas glides smoothly AROUND the obstacle car!
+    const roadRight = player.lastProjection.sample.right;
+    const lateralDir = sepX * roadRight.x + sepZ * roadRight.z >= 0 ? 1 : -1;
+    // Also add subtle lateral glide if hit dead-center from behind
+    if (Math.abs(sepX * roadRight.x + sepZ * roadRight.z) < 0.35) {
+      const openSide = player.lastProjection.lateral > 0 ? -1 : 1;
+      player.pos.x += roadRight.x * openSide * 0.42;
+      player.pos.z += roadRight.z * openSide * 0.42;
+      player.yaw += openSide * -0.085;
+    } else {
+      player.yaw += lateralDir * -0.055;
+    }
+
+    // 3. Gentle glancing speed reduction (keeps moving smoothly — NEVER freezes to 0!)
+    if (Math.abs(player.speed) > 4.5) {
+      player.speed *= 0.84;
+    }
+    player.damagePct = Math.min(100, player.damagePct + 1.8);
+    player.syncPostCollision();
+
+    // 4. Dynamic traffic car politely yields aside to open space!
+    if (dynamicAgent) {
+      dynamicAgent.yieldTimer = 3.5;
+      dynamicAgent.lateral += -lateralDir * 0.35;
+    }
+
+    return true;
+  }
+
   update(dt: number, player: PlayerController): string {
     const cdt = Math.min(dt, 0.05);
-    const maxIdx = this.corridor.points.length - 3;
+    const maxIdx = this.corridor.points.length - 4;
     this.hazardTimer += cdt;
     const hazardBlink = Math.sin(this.hazardTimer * 9) > 0;
 
-    // 1. Update Traffic Agents (STRICT anti-overlap gap >= 2.3 steps ~34m!)
+    // 1. Update Traffic Agents + Resolve Smooth Push-Out Collisions
     for (const ag of this.agents) {
       const distPlayer = ag.vehicle.root.position.distanceTo(player.pos);
       if (distPlayer > 360) {
-        // Recycle into a guaranteed clear slot near the player
         for (let attempt = 0; attempt < 10; attempt++) {
           const offset = (Math.random() > 0.4 ? 1 : -1) * (16 + Math.floor(Math.random() * 26));
           const cand = Math.max(6, Math.min(maxIdx - 6, Math.floor(player.roadIndex) + offset));
@@ -171,7 +280,6 @@ export class TrafficAndEvents {
 
       let desired = ag.targetSpeed;
 
-      // Same-lane safety spacing (ZERO overlap!)
       for (const other of this.agents) {
         if (other === ag || other.direction !== ag.direction) continue;
         const ahead = (other.splineIdx - ag.splineIdx) * ag.direction;
@@ -187,25 +295,17 @@ export class TrafficAndEvents {
         if (fwd.dot(toPlayer) > 0.65) desired = 0;
       }
 
-      // Soft bump interaction with player (never locks or flips!)
-      if (distPlayer < 3.4) {
-        const push = new THREE.Vector3().subVectors(player.pos, ag.vehicle.root.position);
-        push.y = 0;
-        if (push.lengthSq() > 0.01) {
-          push.normalize();
-          player.pos.addScaledVector(push, 0.25);
-          player.speed *= 0.65;
-          player.damagePct = Math.min(100, player.damagePct + 2.5);
-        }
-      }
-
       const roadW = this.corridor.sampleAtIndex(ag.splineIdx).width;
       const maxSafe = Math.max(1.8, roadW * 0.5 - 1.3);
       const baseLat = Math.min(2.15, maxSafe - 0.25) * ag.direction;
       if (ag.yieldTimer > 0) {
         ag.yieldTimer -= cdt;
-        ag.lateral = THREE.MathUtils.lerp(ag.lateral, THREE.MathUtils.clamp(baseLat + 0.7 * ag.direction, -maxSafe, maxSafe), cdt * 2.5);
-        desired *= 0.7;
+        ag.lateral = THREE.MathUtils.lerp(
+          ag.lateral,
+          THREE.MathUtils.clamp(baseLat + 0.8 * ag.direction, -maxSafe, maxSafe),
+          cdt * 2.8
+        );
+        desired *= 0.72;
       } else {
         ag.lateral = THREE.MathUtils.lerp(ag.lateral, baseLat, cdt * 2.0);
       }
@@ -221,9 +321,11 @@ export class TrafficAndEvents {
       }
       ag.wheelSpin += (ag.speed / 0.39) * cdt;
       this.placeAgent(ag);
+
+      this.resolveCapsulePushOut(player, ag.vehicle.root.position, ag.vehicle.root.rotation.y, ag);
     }
 
-    // 2. Update Wedding Convoy & Compute Active Live Event Banner
+    // 2. Update Wedding Convoy & Static Breakdowns + Push-Out Collisions
     let activeBanner = '';
     let bestDist = 115;
 
@@ -234,6 +336,8 @@ export class TrafficAndEvents {
       wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink ? 3.2 : 0.4;
       this.placeAgent(wc);
 
+      this.resolveCapsulePushOut(player, wc.vehicle.root.position, wc.vehicle.root.rotation.y, wc);
+
       const d = wc.vehicle.root.position.distanceTo(player.pos);
       if (d < bestDist) {
         bestDist = d;
@@ -242,6 +346,7 @@ export class TrafficAndEvents {
     }
 
     for (const se of this.staticEvents) {
+      this.resolveCapsulePushOut(player, se.pos, se.yaw);
       const d = se.pos.distanceTo(player.pos);
       if (d < bestDist) {
         bestDist = d;

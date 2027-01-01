@@ -15,8 +15,9 @@ All 3D models, PBR textures, and audio files in `QimmaDrive Web (v2-web)` are au
 | `public/models/vehicles/taxi.glb` | Traffic Yemeni Taxi (`taxi-sedan-210f95a0`) | Sketchfab artist via Objaverse / `codepawl/objaverse-clean-glb` (`harpreetsahota/grand-theft-gpu-assets`) | **CC-BY 4.0** |
 | `public/models/vehicles/sedan.glb` | Traffic City Sedan & Breakdown Event (`low-poly-car-6cee6dbd`) | Sketchfab artist via Objaverse / `codepawl/objaverse-clean-glb` (`harpreetsahota/grand-theft-gpu-assets`) | **CC-BY 4.0** |
 | `public/models/vehicles/city_bus.glb` | City Bus (`city-bus-050e8acd`) | Sketchfab artist via Objaverse / `codepawl/objaverse-clean-glb` (`harpreetsahota/grand-theft-gpu-assets`) | **CC-BY 4.0** |
-| `public/models/nature/mountain_tree.glb` | Ibb Mountain Elm/Highland Tree (`elm-tree-68ool4zl6co`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
-| `public/models/nature/date_palm.glb` | Yemeni Date Palm (`date-palm-tree-f9hq8fjxn-o`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
+| `public/models/nature/mountain_tree.glb` | Ibb Highland Elm Tree (`elm-tree-68ool4zl6co`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
+| `public/models/nature/highland_oak.glb` | Ibb Highland Oak Tree (`oak-tree-0dtszfstwza`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
+| `public/models/nature/highland_sycamore.glb` | Ibb Highland Sycamore Tree (`sycamore-tree-2s3-h6xexyc`) | Google Poly via `harpreetsahota/grand-theft-gpu-assets` | **CC-BY 3.0** |
 
 ---
 
@@ -26,8 +27,8 @@ All 3D models, PBR textures, and audio files in `QimmaDrive Web (v2-web)` are au
 | --- | --- | --- | --- |
 | `asphalt_{albedo,normal,roughness}.webp` | 1024px Diffuse (with Yemeni white edge & yellow dashed lane markings), Normal, Roughness | Poly Haven — `asphalt_02` | **CC0 1.0** |
 | `sidewalk_{albedo,normal}.webp` | 512px Diffuse, Normal | Poly Haven — `stone_wall` | **CC0 1.0** |
-| `retaining_{albedo,normal,roughness}.webp` | 1024px Diffuse, Normal, 512px Roughness | Poly Haven — `rock_wall_08` | **CC0 1.0** |
-| `terrain_{albedo,normal,roughness}.webp` | 1024px Diffuse (Ibb terraced highland tint), Normal, 512px Roughness | Poly Haven — `aerial_grass_rock` | **CC0 1.0** |
+| `retaining_{albedo,normal,roughness}.webp` | 1024px Diffuse, Normal, 512px Roughness (Road retaining walls & `-14m` building foundations) | Poly Haven — `rock_wall_08` | **CC0 1.0** |
+| `terrain_{albedo,normal,roughness}.webp` | 1024px Lush Green Ibb Highland Terraces + Habash Basalt Rock, Normal, Roughness | Poly Haven `aerial_grass_rock` & AmbientCG `Grass004` | **CC0 1.0** |
 | `facade_stone_{albedo,normal,emissive}.webp` | 1024px Yemeni stone + Qamariyah arched windows & shopfronts, Normal, Night Emissive | Poly Haven — `stone_wall` | **CC0 1.0** |
 | `facade_basalt_{albedo,normal,emissive}.webp` | 1024px Habash dark basalt stone + Qamariyah windows, Normal, Night Emissive | Poly Haven — `rock_wall_08` | **CC0 1.0** |
 | `facade_plaster_{albedo,normal,emissive}.webp` | 1024px Yemeni white gypsum plaster + windows, Normal, Night Emissive | Poly Haven — `plastered_wall` | **CC0 1.0** |
@@ -36,13 +37,13 @@ All 3D models, PBR textures, and audio files in `QimmaDrive Web (v2-web)` are au
 
 ---
 
-## 3. Audio (`.mp3` — Zero Oscillator Synthesis)
+## 3. Audio (`.wav` / `.mp3` — Zero Oscillator Synthesis, Warm Low-Pass Filtered)
 
 | File | Role | Source | License |
 | --- | --- | --- | --- |
-| `public/audio/engine_loop.mp3` | Smooth low-pass filtered 4x4 engine loop (pitch-modulated by speed) | OpenGameArt / Freesound CC0 Engine Loops (`engine_low.ogg`) | **CC0 1.0** |
-| `public/audio/horn.mp3` | Clear vehicle horn | OpenGameArt / Freesound CC0 Car Horn (`horn.ogg`) | **CC0 1.0** |
-| `public/audio/brake.mp3` | Subtle tire braking sound | OpenGameArt / Freesound CC0 Tire Skid (`tire_skid.ogg`) | **CC0 1.0** |
+| `public/audio/engine_loop.wav` | Gapless 4s warm low-frequency 4x4 engine purr (`<=340 Hz` low-pass, zero buzz) | OpenGameArt / Freesound CC0 Engine Loops (`engine_idle.ogg`) | **CC0 1.0** |
+| `public/audio/horn.mp3` | Soft warm vehicle horn | OpenGameArt / Freesound CC0 Car Horn (`horn.ogg`) | **CC0 1.0** |
+| `public/audio/brake.mp3` | Soft muffled tire brake (gated strictly to hard braking `>= 50 km/h`) | OpenGameArt / Freesound CC0 Tire Skid (`tire_skid.ogg`) | **CC0 1.0** |
 | `public/audio/rain_soft.mp3` | Gentle Ibb highland rainfall loop (only active in Rain weather) | OpenGameArt / Freesound CC0 Rain Loop (`rain_loop.ogg`) | **CC0 1.0** |
 
 ---
