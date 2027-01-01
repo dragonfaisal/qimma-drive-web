@@ -708,7 +708,7 @@ export class RealAudioEngine {
     const now = this.ctx.currentTime;
     const isRain = this.currentWeather === 'rain';
     const isNight = this.currentWeather === 'night';
-    const isMountain = this.currentZone === 'badan_ascent' || this.currentZone === 'taj_ibb';
+    const isMountain = this.currentZone === 'badan_ascent' || this.currentZone === 'badan_mountain';
     const isCity = !isMountain;
 
     // 1. Inside-car rain + gentle windshield wipers ONLY in Rain weather!
