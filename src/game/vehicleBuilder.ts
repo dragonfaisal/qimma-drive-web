@@ -660,15 +660,39 @@ export function buildProceduralVehicleData(spec: VehicleCatalogEntry, paintOverr
     ];
     addBody(createProfileExtrude(lowerProfile, W * 0.98, bevel, 2), paint);
 
-    // Sculpted Hood Power Bulge
+    // Sculpted Pickup Hood: signature center power bulge, twin side creases & Shas hood scoop / chrome ornament!
     const hoodLen = hoodEndZ - (-halfL + 0.14);
+    const hoodMidY = (beltY + hoodFrontY) * 0.5;
+    const hoodMidZ = -halfL + 0.14 + hoodLen * 0.5;
     addBody(
-      rbox(W * 0.54, 0.075, Math.max(0.4, hoodLen * 0.84), 0.03),
+      rbox(W * 0.52, 0.068, Math.max(0.4, hoodLen * 0.84), 0.03),
       paint,
       0,
-      (beltY + hoodFrontY) * 0.5 + 0.015,
-      -halfL + 0.14 + hoodLen * 0.5
+      hoodMidY + 0.015,
+      hoodMidZ
     );
+    // Subtle raised side fender crease ribs visible from hood camera!
+    for (const sx of [-1, 1]) {
+      addBody(
+        rbox(0.08, 0.032, Math.max(0.35, hoodLen * 0.78), 0.015),
+        paint,
+        sx * (W * 0.38),
+        hoodMidY + 0.01,
+        hoodMidZ
+      );
+    }
+    // Modern Shas / Hilux turbo hood intake scoop
+    if (spec.id === 'shas_new' || spec.id === 'shas_double' || spec.id === 'hilux_new') {
+      addBody(rbox(0.48, 0.065, 0.42, 0.025), paint, 0, hoodMidY + 0.055, hoodMidZ - 0.10);
+      addInterior(new THREE.BoxGeometry(0.40, 0.042, 0.06), 0x1a1e24, 0, hoodMidY + 0.052, hoodMidZ - 0.30);
+    }
+    // Classic Toyota chrome standing hood ornament on old Shas / Abu Shanab
+    if (spec.id === 'shas_old' || spec.id === 'shas_2000') {
+      addChrome(new THREE.CylinderGeometry(0.014, 0.024, 0.065, 8), 0xe6edf6, 0, hoodFrontY + 0.03, -halfL + 0.16);
+      addChrome(new THREE.TorusGeometry(0.032, 0.008, 6, 12), 0xe6edf6, 0, hoodFrontY + 0.075, -halfL + 0.16);
+    } else {
+      addChrome(rbox(0.24, 0.022, 0.07, 0.008), 0xdce4ee, 0, hoodFrontY + 0.012, -halfL + 0.15);
+    }
 
     // REAL HOLLOW GREENHOUSE CABIN (clear view of seats, steering wheel & rear window!)
     buildHollowGreenhouse({
@@ -778,6 +802,34 @@ export function buildProceduralVehicleData(spec: VehicleCatalogEntry, paintOverr
       [-halfL, gc + 0.14],
     ];
     addBody(createProfileExtrude(lowerProfile, W * 0.98, bevel, 2), paint);
+
+    // Sculpted SUV Hood: Land Cruiser signature twin side power ribs (with concave center channel!)
+    const suvHoodLen = hoodEndZ - (-halfL + 0.15);
+    const suvHoodMidY = (beltY + hoodFrontY) * 0.5;
+    const suvHoodMidZ = -halfL + 0.15 + suvHoodLen * 0.5;
+    if (spec.id === 'lc_300_new' || spec.id === 'lc_80_old' || spec.id === 'lc70_short') {
+      for (const sx of [-1, 1]) {
+        addBody(
+          rbox(W * 0.25, 0.062, Math.max(0.4, suvHoodLen * 0.82), 0.025),
+          paint,
+          sx * (W * 0.28),
+          suvHoodMidY + 0.018,
+          suvHoodMidZ
+        );
+      }
+      if (spec.id === 'lc_80_old' || spec.id === 'lc70_short') {
+        addChrome(new THREE.TorusGeometry(0.032, 0.008, 6, 12), 0xe6edf6, 0, hoodFrontY + 0.065, -halfL + 0.16);
+      }
+    } else {
+      addBody(
+        rbox(W * 0.56, 0.052, Math.max(0.4, suvHoodLen * 0.80), 0.024),
+        paint,
+        0,
+        suvHoodMidY + 0.014,
+        suvHoodMidZ
+      );
+    }
+    addChrome(rbox(0.28, 0.020, 0.06, 0.008), 0xdce4ee, 0, hoodFrontY + 0.01, -halfL + 0.16);
 
     if (spec.secondaryPaint) {
       addBody(rbox(W * 0.995, (beltY - gc) * 0.40, L * 0.88, 0.04), secondaryCol, 0, gc + (beltY - gc) * 0.20, 0);
@@ -918,6 +970,31 @@ export function buildProceduralVehicleData(spec: VehicleCatalogEntry, paintOverr
     ];
     addBody(createProfileExtrude(lowerProfile, W * 0.98, bevel, 2), paint);
 
+    // Sculpted Aerodynamic Sedan/Taxi Hood: curved power dome + twin V-creases + chrome lip!
+    const sedHoodLen = hoodEndZ - (-halfL + 0.14);
+    const sedHoodMidY = (beltY + hoodFrontY) * 0.5;
+    const sedHoodMidZ = -halfL + 0.14 + sedHoodLen * 0.5;
+    addBody(
+      rbox(W * 0.48, 0.046, Math.max(0.35, sedHoodLen * 0.80), 0.022),
+      paint,
+      0,
+      sedHoodMidY + 0.012,
+      sedHoodMidZ
+    );
+    for (const sx of [-1, 1]) {
+      addBody(
+        rbox(0.065, 0.026, Math.max(0.30, sedHoodLen * 0.72), 0.012),
+        paint,
+        sx * (W * 0.34),
+        sedHoodMidY + 0.006,
+        sedHoodMidZ,
+        0,
+        sx * 0.06,
+        0
+      );
+    }
+    addChrome(rbox(0.26, 0.018, 0.055, 0.006), 0xdce4ee, 0, hoodFrontY + 0.008, -halfL + 0.15);
+
     const taxiRoofCol = spec.secondaryPaint && spec.hasTaxiSign ? secondaryCol : paint;
     if (spec.secondaryPaint && spec.hasTaxiSign) {
       addBody(rbox(W * 0.995, (beltY - gc) * 0.42, L * 0.44, 0.03), secondaryCol, 0, gc + (beltY - gc) * 0.54, 0.04);
@@ -996,6 +1073,14 @@ export function buildProceduralVehicleData(spec: VehicleCatalogEntry, paintOverr
           [cabStartZ, gc + 0.20],
         ];
     addBody(createProfileExtrude(cabLowerPts, cabW, bevel, 2), paint);
+
+    if (hasNose) {
+      const trkHoodLen = Math.max(0.5, cabFrontZ - (cabStartZ + 0.12));
+      const trkHoodMidZ = cabStartZ + 0.12 + trkHoodLen * 0.5;
+      addBody(rbox(cabW * 0.56, 0.08, trkHoodLen * 0.86, 0.03), paint, 0, cabBeltY - 0.01, trkHoodMidZ);
+      addChrome(new THREE.CylinderGeometry(0.016, 0.026, 0.075, 8), 0xeaf0f8, 0, cabBeltY - 0.05, cabStartZ + 0.14);
+      addChrome(new THREE.TorusGeometry(0.052, 0.010, 6, 14), 0xeaf0f8, 0, cabBeltY + 0.015, cabStartZ + 0.14);
+    }
 
     // Hollow Truck Cab Greenhouse!
     const wsBaseZ = hasNose ? cabFrontZ : cabStartZ + 0.04;

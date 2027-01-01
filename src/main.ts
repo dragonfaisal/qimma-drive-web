@@ -362,8 +362,8 @@ const syncBeamButton = () => {
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   audio.setWeather(id);
-  scene.environmentIntensity = id === 'night' ? 0.08 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = id === 'night' ? 0.95 : id === 'rain' ? 1.00 : 1.04;
+  scene.environmentIntensity = id === 'night' ? 0.22 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = id === 'night' ? 1.02 : id === 'rain' ? 1.00 : 1.04;
   syncBeamButton();
 };
 setWeatherState('sunset');
@@ -575,8 +575,8 @@ const doCycleWeather = () => {
   btnWeather.textContent = weather.cycle(world, player);
   audio.setWeather(weather.current);
   scene.environmentIntensity =
-    weather.current === 'night' ? 0.08 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = weather.current === 'night' ? 0.95 : weather.current === 'rain' ? 1.00 : 1.04;
+    weather.current === 'night' ? 0.22 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = weather.current === 'night' ? 1.02 : weather.current === 'rain' ? 1.00 : 1.04;
   syncBeamButton();
 };
 const doToggleBeam = () => {

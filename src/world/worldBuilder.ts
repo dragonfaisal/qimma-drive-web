@@ -127,8 +127,9 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     lampPole: new THREE.CylinderGeometry(0.08, 0.13, 7.6, 6),
     lampArm: new THREE.BoxGeometry(1.7, 0.1, 0.1),
     lampBulb: new THREE.BoxGeometry(0.62, 0.14, 0.26),
+    lampHalo: new THREE.PlaneGeometry(1, 1),
     lampPool: (() => {
-      const g = new THREE.PlaneGeometry(15.6, 15.6);
+      const g = new THREE.PlaneGeometry(17.5, 17.5);
       g.rotateX(-Math.PI / 2);
       return g;
     })(),
@@ -152,16 +153,54 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     side: THREE.DoubleSide,
   });
 
-  // Warm radial streetlamp pool texture (smooth falloff on night asphalt!)
+  // Warm golden atmospheric bloom halo around EVERY streetlamp bulb (1 InstancedMesh draw call per chunk!)
+  const lampHaloMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0.0 },
+      uSize: { value: 5.8 },
+    },
+    vertexShader: `
+      uniform float uSize;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 mvCenter = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        mvCenter.xy += position.xy * uSize;
+        gl_Position = projectionMatrix * mvCenter;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0 || uOpacity <= 0.005) discard;
+        // Silky multi-layer warm golden sodium/LED streetlamp atmospheric bloom!
+        float core = exp(-r * r * 52.0) * 0.85;
+        float midHalo = exp(-r * r * 7.5) * 0.42;
+        float outerMist = pow(clamp(1.0 - r, 0.0, 1.0), 2.4) * 0.28;
+        float intensity = (core + midHalo + outerMist) * uOpacity;
+        vec3 col = mix(vec3(1.0, 0.62, 0.20), vec3(1.0, 0.84, 0.48), clamp(midHalo * 2.4, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.97, 0.86), clamp(core * 1.1, 0.0, 1.0));
+        gl_FragColor = vec4(col * intensity, intensity);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  // Warm radial streetlamp pool texture (smooth golden falloff on night asphalt!)
   const lpCanvas = document.createElement('canvas');
   lpCanvas.width = 128;
   lpCanvas.height = 128;
   const lpCtx = lpCanvas.getContext('2d')!;
   const lpGrad = lpCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  lpGrad.addColorStop(0.0, 'rgba(255, 206, 128, 0.56)');
-  lpGrad.addColorStop(0.42, 'rgba(255, 180, 92, 0.28)');
-  lpGrad.addColorStop(0.75, 'rgba(255, 154, 62, 0.10)');
-  lpGrad.addColorStop(1.0, 'rgba(255, 138, 44, 0.0)');
+  lpGrad.addColorStop(0.0, 'rgba(255, 212, 134, 0.58)');
+  lpGrad.addColorStop(0.42, 'rgba(255, 182, 92, 0.28)');
+  lpGrad.addColorStop(0.75, 'rgba(255, 150, 56, 0.10)');
+  lpGrad.addColorStop(1.0, 'rgba(255, 134, 40, 0.0)');
   lpCtx.fillStyle = lpGrad;
   lpCtx.fillRect(0, 0, 128, 128);
   const lpTex = new THREE.CanvasTexture(lpCanvas);
@@ -170,9 +209,9 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   const lampPoolMat = new THREE.MeshBasicMaterial({
     map: lpTex,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.16,
     depthWrite: false,
-    blending: THREE.NormalBlending,
+    blending: THREE.AdditiveBlending,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
@@ -189,7 +228,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   // Dynamic Warm Streetlamp Light Pool (4 real PointLights following player)
   const lampLightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
-    const pl = new THREE.PointLight(0xffcb78, 16, 46, 1.35);
+    const pl = new THREE.PointLight(0xffc970, 28, 52, 1.32);
     pl.visible = false;
     root.add(pl);
     lampLightPool.push(pl);
@@ -1021,12 +1060,14 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
 
     const dummy = new THREE.Object3D();
 
-    // Instanced Streetlamps (4 Draw Calls total!)
+    // Instanced Streetlamps (5 Draw Calls total including warm golden halos!)
     if (lampList.length > 0) {
       const poleIM = new THREE.InstancedMesh(sharedGeo.lampPole, poleMat, lampList.length);
       const armIM = new THREE.InstancedMesh(sharedGeo.lampArm, poleMat, lampList.length);
       const bulbIM = new THREE.InstancedMesh(sharedGeo.lampBulb, lampBulbMat, lampList.length);
+      const haloIM = new THREE.InstancedMesh(sharedGeo.lampHalo, lampHaloMat, lampList.length);
       const poolIM = new THREE.InstancedMesh(sharedGeo.lampPool, lampPoolMat, lampList.length);
+      haloIM.renderOrder = 5;
 
       lampList.forEach((l, i) => {
         const cosY = Math.cos(l.yaw);
@@ -1042,9 +1083,16 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         dummy.updateMatrix();
         armIM.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(l.x - 1.55 * cosY, l.y + 7.56, l.z + 1.55 * sinY);
+        const bx = l.x - 1.55 * cosY;
+        const bz = l.z + 1.55 * sinY;
+        dummy.position.set(bx, l.y + 7.56, bz);
         dummy.updateMatrix();
         bulbIM.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(bx, l.y + 7.48, bz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        haloIM.setMatrixAt(i, dummy.matrix);
 
         dummy.position.set(l.poolX, l.y + 0.06, l.poolZ);
         dummy.rotation.set(0, 0, 0);
@@ -1054,12 +1102,14 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       poleIM.instanceMatrix.needsUpdate = true;
       armIM.instanceMatrix.needsUpdate = true;
       bulbIM.instanceMatrix.needsUpdate = true;
+      haloIM.instanceMatrix.needsUpdate = true;
       poolIM.instanceMatrix.needsUpdate = true;
       poleIM.computeBoundingSphere();
       armIM.computeBoundingSphere();
       bulbIM.computeBoundingSphere();
+      haloIM.computeBoundingSphere();
       poolIM.computeBoundingSphere();
-      group.add(poleIM, armIM, bulbIM, poolIM);
+      group.add(poleIM, armIM, bulbIM, haloIM, poolIM);
     }
 
     // Instanced Souq Parasols (up to 3 Draw Calls total!)
@@ -1170,6 +1220,11 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     dt: number,
     lampLightEnergy: number
   ) => {
+    // Immediate frame-1 response when toggling Day / Sunset / Night / Rain!
+    lampPoolMat.opacity = lampLightEnergy >= 22 ? 0.24 : lampLightEnergy >= 14 ? 0.18 : lampLightEnergy > 6 ? 0.10 : 0.0;
+    lampHaloMat.uniforms.uOpacity.value =
+      lampLightEnergy >= 22 ? 0.92 : lampLightEnergy >= 14 ? 0.72 : lampLightEnergy > 6 ? 0.36 : 0.0;
+
     streamAccum += dt;
     if (streamAccum < 0.2) return;
     streamAccum = 0;
@@ -1186,7 +1241,6 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       }
     }
 
-    lampPoolMat.opacity = lampLightEnergy >= 14 ? 0.20 : lampLightEnergy > 8 ? 0.12 : 0.0;
     if (lampLightEnergy <= 0.1) {
       for (const pl of lampLightPool) pl.visible = false;
       return;

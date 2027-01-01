@@ -34,7 +34,7 @@ export interface BuiltVehicle {
   spotLightL?: THREE.SpotLight;
   beamGroup?: THREE.Group;
   volumetricGroup?: THREE.Group;
-  volumetricMat?: THREE.MeshBasicMaterial;
+  volumetricMat?: THREE.ShaderMaterial;
   lensFlareMat?: THREE.SpriteMaterial;
   headlightPoolMat?: THREE.MeshBasicMaterial;
   taillightPoolMat?: THREE.MeshBasicMaterial;
@@ -429,18 +429,18 @@ export function createVehicleInstance(
   }
 
   // =========================================================================
-  // REALISTIC AUTOMOTIVE LED / HALOGEN PROJECTOR HEADLIGHTS (v8.6-web):
-  // - SpotLight.map Light-Cookie with sharp horizontal Cut-Off Line!
-  // - Era-authentic beam color: 6000K Pure LED White (#eaf4ff) for modern/mid,
-  //   Warm Halogen (#ffe6b0) for 80s/90s classics!
-  // - Subtle twin Volumetric Air Beam Cones + crisp Lens Flare sprites!
-  // - Rear red Taillight reflection pool (ZERO faded yellow road decal!)
+  // CINEMATIC AUTOMOTIVE LED / HALOGEN PROJECTOR HEADLIGHTS (v8.6.1):
+  // - Dual SpotLight.map Light-Cookies with luminous ECE Cut-Off Line!
+  // - Fresnel-feathered GLSL ShaderMaterial dual-layer Volumetric Air Beams
+  //   (1 merged draw call, ZERO hard geometric cone edges!)
+  // - Anamorphic LED Lens Flares at both hood corners + luminous near-field
+  //   dual-lobe asphalt wash + rear red taillight asphalt pool!
   // =========================================================================
   let spotLight: THREE.SpotLight | undefined;
   let spotLightL: THREE.SpotLight | undefined;
   let beamGroup: THREE.Group | undefined;
   let volumetricGroup: THREE.Group | undefined;
-  let volumetricMat: THREE.MeshBasicMaterial | undefined;
+  let volumetricMat: THREE.ShaderMaterial | undefined;
   let lensFlareMat: THREE.SpriteMaterial | undefined;
   let headlightPoolMat: THREE.MeshBasicMaterial | undefined;
   let taillightPoolMat: THREE.MeshBasicMaterial | undefined;
@@ -452,55 +452,108 @@ export function createVehicleInstance(
 
   if (isPlayer) {
     const hlY = Math.max(0.78, spec.groundClearance + (spec.height - spec.groundClearance) * 0.38);
-    const hlX = Math.max(0.46, halfW - 0.25);
+    const hlX = Math.max(0.48, halfW - 0.22);
 
     const cookieTex = getHeadlightCookieTexture();
 
-    // 1. Twin Automotive Projector SpotLights with Cut-Off Light-Cookie Map!
-    spotLight = new THREE.SpotLight(headlightColorHex, 12, 62, 0.48, 0.28, 1.35);
+    // 1. Twin Automotive Projector SpotLights with luminous ECE Cut-Off Light-Cookie!
+    spotLight = new THREE.SpotLight(headlightColorHex, 16, 68, 0.56, 0.42, 1.06);
     spotLight.map = cookieTex;
-    spotLight.position.set(hlX, hlY, -halfL + 0.06);
+    spotLight.position.set(hlX, hlY + 0.06, -halfL + 0.04);
     const targetR = new THREE.Object3D();
-    targetR.position.set(hlX * 0.65, -0.58, -halfL - 38);
+    targetR.position.set(hlX * 0.38, -0.65, -halfL - 36);
     bodyGroup.add(targetR);
     spotLight.target = targetR;
     bodyGroup.add(spotLight);
 
-    spotLightL = new THREE.SpotLight(headlightColorHex, 12, 62, 0.48, 0.28, 1.35);
+    spotLightL = new THREE.SpotLight(headlightColorHex, 16, 68, 0.56, 0.42, 1.06);
     spotLightL.map = cookieTex;
-    spotLightL.position.set(-hlX, hlY, -halfL + 0.06);
+    spotLightL.position.set(-hlX, hlY + 0.06, -halfL + 0.04);
     const targetL = new THREE.Object3D();
-    targetL.position.set(-hlX * 0.65, -0.58, -halfL - 38);
+    targetL.position.set(-hlX * 0.38, -0.65, -halfL - 36);
     bodyGroup.add(targetL);
     spotLightL.target = targetL;
     bodyGroup.add(spotLightL);
 
-    // 2. Delicate Volumetric Air Light-Shafts + Crisp Headlight Lens Flares
+    // 2. Fresnel-Feathered GLSL Dual-Layer Volumetric Air Beams (Merged into 1 Draw Call!)
+    //    Twin distinct snowy-white beams pouring from both hood corners with silky edges!
     volumetricGroup = new THREE.Group();
     volumetricGroup.name = 'HeadlightVolumetricAndFlares';
 
-    const shaftTex = getVolumetricShaftTexture();
-    volumetricMat = new THREE.MeshBasicMaterial({
-      color: headlightColorHex,
-      map: shaftTex,
+    volumetricMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(headlightColorHex) },
+        uOpacity: { value: 0.0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          // vUv.y: 1.0 at headlight lens -> 0.0 at far end of beam
+          float distT = 1.0 - vUv.y;
+          float along = smoothstep(0.0, 0.035, distT) * pow(clamp(1.0 - distT, 0.0, 1.0), 1.65);
+          // True Fresnel soft edge feathering: zero hard geometric triangle border!
+          float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+          float edgeSoft = pow(clamp(facing, 0.0, 1.0), 1.65);
+          float hotOrigin = pow(clamp(1.0 - distT, 0.0, 1.0), 4.2) * 0.85 * smoothstep(0.0, 0.025, distT);
+          float alpha = uOpacity * edgeSoft * (along * 0.72 + hotOrigin);
+          if (alpha < 0.002) discard;
+          vec3 col = mix(uColor, vec3(1.0, 1.0, 1.0), clamp(hotOrigin * 0.85, 0.0, 0.75));
+          gl_FragColor = vec4(col * alpha, alpha);
+        }
+      `,
       transparent: true,
-      opacity: 0.0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
     });
-    const shaftGeo = new THREE.CylinderGeometry(0.11, 1.15, 16.0, 12, 1, true);
-    shaftGeo.rotateX(Math.PI / 2);
-    shaftGeo.translate(0, 0, -8.0);
 
+    const shaftParts: THREE.BufferGeometry[] = [];
     for (const sx of [-hlX, hlX]) {
-      const cone = new THREE.Mesh(shaftGeo, volumetricMat);
-      cone.position.set(sx, hlY - 0.02, -halfL - 0.04);
-      cone.rotation.x = -0.055;
-      cone.renderOrder = 4;
-      volumetricGroup.add(cone);
+      const toeX = sx > 0 ? -0.045 : 0.045;
+      // Inner luminous focused twin LED ray
+      const inner = new THREE.CylinderGeometry(0.11, 1.48, 17.5, 20, 1, true);
+      inner.rotateX(Math.PI / 2);
+      inner.translate(0, 0, -8.75);
+      inner.rotateX(-0.068);
+      inner.rotateY(toeX);
+      inner.translate(sx, hlY + 0.06, -halfL - 0.04);
+      shaftParts.push(inner);
+
+      // Outer soft misty atmospheric glow cone
+      const outer = new THREE.CylinderGeometry(0.20, 2.55, 23.0, 20, 1, true);
+      outer.rotateX(Math.PI / 2);
+      outer.translate(0, 0, -11.5);
+      outer.rotateX(-0.072);
+      outer.rotateY(toeX * 0.75);
+      outer.translate(sx, hlY + 0.06, -halfL - 0.04);
+      shaftParts.push(outer);
+    }
+    const mergedShafts = mergeGeometries(shaftParts, false);
+    shaftParts.forEach((g) => g.dispose());
+    if (mergedShafts) {
+      const shaftMesh = new THREE.Mesh(mergedShafts, volumetricMat);
+      shaftMesh.name = 'HeadlightVolumetricMesh';
+      shaftMesh.renderOrder = 4;
+      volumetricGroup.add(shaftMesh);
     }
 
+    // Crisp Anamorphic Automotive Headlight Lens Flares right at both hood corners!
     const flareTex = getLensFlareTexture();
     lensFlareMat = new THREE.SpriteMaterial({
       color: headlightColorHex,
@@ -512,18 +565,39 @@ export function createVehicleInstance(
     });
     for (const sx of [-hlX, hlX]) {
       const sp = new THREE.Sprite(lensFlareMat);
-      sp.position.set(sx, hlY, -halfL - 0.08);
-      sp.scale.set(0.85, 0.85, 1);
-      sp.renderOrder = 5;
+      sp.position.set(sx * 1.02, hlY + 0.14, -halfL - 0.10);
+      sp.scale.set(1.65, 0.85, 1);
+      sp.renderOrder = 6;
       volumetricGroup.add(sp);
     }
 
     volumetricGroup.visible = false;
     bodyGroup.add(volumetricGroup);
 
-    // 3. Rear Red Taillight / Brake Asphalt Reflection Pool (NO yellow front road decal!)
+    // 3. Near-Field Dual-Lobe LED/Halogen Road Wash + Rear Red Taillight Asphalt Pool!
     beamGroup = new THREE.Group();
-    beamGroup.name = 'TaillightRoadProjectionGroup';
+    beamGroup.name = 'HeadlightAndTaillightRoadPools';
+
+    // Pure additive near-field twin-beam luminous wash on cracked tarmac (matches headlightColorHex!)
+    const hlWashTex = getHeadlightNearWashTexture();
+    headlightPoolMat = new THREE.MeshBasicMaterial({
+      color: headlightColorHex,
+      map: hlWashTex,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const hlWashGeo = new THREE.PlaneGeometry(9.6, 23.0);
+    hlWashGeo.rotateX(-Math.PI / 2);
+    const hlWashMesh = new THREE.Mesh(hlWashGeo, headlightPoolMat);
+    hlWashMesh.name = 'HeadlightNearRoadWash';
+    hlWashMesh.position.set(0, 0.055, -halfL - 11.4);
+    hlWashMesh.renderOrder = 3;
+    beamGroup.add(hlWashMesh);
 
     const tlCanvas = document.createElement('canvas');
     tlCanvas.width = 128;
@@ -532,8 +606,8 @@ export function createVehicleInstance(
     tctx.clearRect(0, 0, 128, 128);
     for (const tx of [38, 90]) {
       const rg = tctx.createRadialGradient(tx, 26, 4, tx, 56, 52);
-      rg.addColorStop(0.0, 'rgba(245, 42, 28, 0.54)');
-      rg.addColorStop(0.45, 'rgba(215, 22, 18, 0.22)');
+      rg.addColorStop(0.0, 'rgba(245, 42, 28, 0.56)');
+      rg.addColorStop(0.45, 'rgba(215, 22, 18, 0.24)');
       rg.addColorStop(1.0, 'rgba(160, 10, 10, 0.0)');
       tctx.fillStyle = rg;
       tctx.fillRect(0, 0, 128, 128);
@@ -629,7 +703,7 @@ export function createVehicleInstance(
 }
 
 // =========================================================================
-// CACHED AUTOMOTIVE OPTICAL HEADLIGHT TEXTURES (SpotLight.map + Volumetric + Flare)
+// CACHED AUTOMOTIVE OPTICAL HEADLIGHT TEXTURES (SpotLight.map + Wash + Flare)
 // =========================================================================
 let cachedCookieTex: THREE.CanvasTexture | null = null;
 function getHeadlightCookieTexture(): THREE.CanvasTexture {
@@ -641,32 +715,32 @@ function getHeadlightCookieTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Sharp automotive horizontal Cut-Off Line (ECE right-hand-traffic slight shoulder kick-up!)
+  // Automotive ECE Cut-Off Line with luminous wide throw + intense road hotspot
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, 256);
-  ctx.lineTo(0, 108);
-  ctx.lineTo(132, 108);
-  ctx.lineTo(166, 94);
-  ctx.lineTo(256, 94);
+  ctx.lineTo(0, 96);
+  ctx.lineTo(132, 96);
+  ctx.lineTo(166, 82);
+  ctx.lineTo(256, 82);
   ctx.lineTo(256, 256);
   ctx.closePath();
   ctx.clip();
 
-  const wideGrad = ctx.createRadialGradient(128, 134, 14, 128, 148, 118);
+  const wideGrad = ctx.createRadialGradient(128, 134, 18, 128, 152, 126);
   wideGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  wideGrad.addColorStop(0.35, 'rgba(245, 248, 255, 0.88)');
-  wideGrad.addColorStop(0.72, 'rgba(210, 224, 245, 0.36)');
+  wideGrad.addColorStop(0.42, 'rgba(248, 252, 255, 0.94)');
+  wideGrad.addColorStop(0.76, 'rgba(218, 232, 250, 0.44)');
   wideGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
   ctx.fillStyle = wideGrad;
-  ctx.fillRect(0, 88, 256, 168);
+  ctx.fillRect(0, 76, 256, 180);
 
-  const hotGrad = ctx.createRadialGradient(132, 118, 6, 132, 124, 58);
+  const hotGrad = ctx.createRadialGradient(128, 118, 8, 128, 124, 68);
   hotGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  hotGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.72)');
+  hotGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.82)');
   hotGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = hotGrad;
-  ctx.fillRect(40, 88, 184, 100);
+  ctx.fillRect(32, 76, 192, 112);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
@@ -676,24 +750,47 @@ function getHeadlightCookieTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-let cachedVolumetricTex: THREE.CanvasTexture | null = null;
-function getVolumetricShaftTexture(): THREE.CanvasTexture {
-  if (cachedVolumetricTex) return cachedVolumetricTex;
+let cachedNearWashTex: THREE.CanvasTexture | null = null;
+function getHeadlightNearWashTexture(): THREE.CanvasTexture {
+  if (cachedNearWashTex) return cachedNearWashTex;
   const c = document.createElement('canvas');
-  c.width = 64;
+  c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
-  g.addColorStop(0.12, 'rgba(255, 255, 255, 0.85)');
-  g.addColorStop(0.45, 'rgba(240, 248, 255, 0.35)');
-  g.addColorStop(0.85, 'rgba(220, 236, 255, 0.08)');
-  g.addColorStop(1.0, 'rgba(220, 236, 255, 0.0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 256);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Two clearly distinct left & right LED beams pouring forward & merging naturally at mid-range!
+  const beams: [number, number][] = [
+    [94, 0.14],
+    [162, -0.14],
+  ];
+  for (const [cx, angle] of beams) {
+    ctx.save();
+    ctx.translate(cx, 248);
+    ctx.rotate(angle);
+    ctx.scale(0.62, 1.85);
+    const rg = ctx.createRadialGradient(0, -48, 3, 0, -56, 76);
+    rg.addColorStop(0.0, 'rgba(255, 255, 255, 0.85)');
+    rg.addColorStop(0.30, 'rgba(240, 248, 255, 0.52)');
+    rg.addColorStop(0.65, 'rgba(218, 236, 255, 0.18)');
+    rg.addColorStop(1.0, 'rgba(200, 224, 255, 0.0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(-85, -145, 170, 155);
+    ctx.restore();
+  }
+
+  // Smooth fade right under the bumper
+  const mask = ctx.createLinearGradient(0, 232, 0, 256);
+  mask.addColorStop(0.0, 'rgba(0,0,0,0)');
+  mask.addColorStop(1.0, 'rgba(0,0,0,1)');
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 232, 256, 24);
+  ctx.globalCompositeOperation = 'source-over';
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  cachedVolumetricTex = tex;
+  cachedNearWashTex = tex;
   return tex;
 }
 
@@ -701,23 +798,31 @@ let cachedFlareTex: THREE.CanvasTexture | null = null;
 function getLensFlareTexture(): THREE.CanvasTexture {
   if (cachedFlareTex) return cachedFlareTex;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, 128, 128);
-  const rg = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
-  rg.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  rg.addColorStop(0.22, 'rgba(245, 250, 255, 0.72)');
-  rg.addColorStop(0.55, 'rgba(210, 232, 255, 0.18)');
-  rg.addColorStop(1.0, 'rgba(200, 224, 255, 0.0)');
-  ctx.fillStyle = rg;
-  ctx.fillRect(0, 0, 128, 128);
-  const sg = ctx.createLinearGradient(8, 64, 120, 64);
-  sg.addColorStop(0.0, 'rgba(255,255,255,0)');
-  sg.addColorStop(0.5, 'rgba(255,255,255,0.55)');
-  sg.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sg;
-  ctx.fillRect(8, 61, 112, 6);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Soft wide bloom halo
+  const halo = ctx.createRadialGradient(128, 128, 4, 128, 128, 122);
+  halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  halo.addColorStop(0.16, 'rgba(248, 252, 255, 0.90)');
+  halo.addColorStop(0.38, 'rgba(225, 240, 255, 0.36)');
+  halo.addColorStop(0.72, 'rgba(200, 226, 255, 0.08)');
+  halo.addColorStop(1.0, 'rgba(180, 215, 255, 0.0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Crisp automotive horizontal anamorphic streak
+  const streak = ctx.createLinearGradient(8, 128, 248, 128);
+  streak.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+  streak.addColorStop(0.28, 'rgba(235, 246, 255, 0.28)');
+  streak.addColorStop(0.5, 'rgba(255, 255, 255, 0.92)');
+  streak.addColorStop(0.72, 'rgba(235, 246, 255, 0.28)');
+  streak.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = streak;
+  ctx.fillRect(8, 121, 240, 14);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   cachedFlareTex = tex;

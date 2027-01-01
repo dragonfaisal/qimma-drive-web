@@ -269,25 +269,25 @@ export class PlayerController {
     const isHigh = strongNight && this.highBeam;
     const spec = this.vehicle.spec;
     const halfL = spec.length * 0.5;
-    const hlX = Math.max(0.46, spec.width * 0.5 - 0.25);
+    const hlX = Math.max(0.48, spec.width * 0.5 - 0.22);
 
-    this.vehicle.headlightMat.emissiveIntensity = on ? (isHigh ? 4.8 : strongNight ? 3.5 : 1.6) : 0.45;
+    this.vehicle.headlightMat.emissiveIntensity = on ? (isHigh ? 5.6 : strongNight ? 4.0 : 1.6) : 0.45;
 
-    // Automotive LED/Halogen Projector SpotLights with Cut-Off Light-Cookie!
-    // Low Beam: 50-62m crisp cut-off | High Beam: 95-108m slicing far down Ba'dan!
-    const spotIntensity = on ? (isHigh ? 92 : strongNight ? 52 : 10) : 0;
-    const spotDist = isHigh ? 108 : strongNight ? 62 : 42;
-    const spotAngle = isHigh ? 0.55 : 0.46;
-    const spotPenumbra = isHigh ? 0.24 : 0.28;
-    const targetZ = -halfL - (isHigh ? 86 : 38);
-    const targetY = isHigh ? 0.22 : -0.58;
+    // Cinematic Automotive LED/Halogen Projector SpotLights with ECE Cut-Off Cookie!
+    // Low Beam: 68m crisp road throw | High Beam: 115m vivid luminous reach down Ba'dan (zero white blowout!)
+    const spotIntensity = on ? (isHigh ? 104 : strongNight ? 62 : 12) : 0;
+    const spotDist = isHigh ? 115 : strongNight ? 68 : 42;
+    const spotAngle = isHigh ? 0.60 : 0.52;
+    const spotPenumbra = isHigh ? 0.48 : 0.44;
+    const targetZ = -halfL - (isHigh ? 74 : 36);
+    const targetY = isHigh ? -0.10 : -0.64;
 
     if (this.vehicle.spotLight) {
       this.vehicle.spotLight.intensity = spotIntensity;
       this.vehicle.spotLight.distance = spotDist;
       this.vehicle.spotLight.angle = spotAngle;
       this.vehicle.spotLight.penumbra = spotPenumbra;
-      this.vehicle.spotLight.target.position.set(hlX * (isHigh ? 0.52 : 0.65), targetY, targetZ);
+      this.vehicle.spotLight.target.position.set(hlX * (isHigh ? 0.30 : 0.44), targetY, targetZ);
       this.vehicle.spotLight.target.updateMatrixWorld();
     }
     if (this.vehicle.spotLightL) {
@@ -295,33 +295,38 @@ export class PlayerController {
       this.vehicle.spotLightL.distance = spotDist;
       this.vehicle.spotLightL.angle = spotAngle;
       this.vehicle.spotLightL.penumbra = spotPenumbra;
-      this.vehicle.spotLightL.target.position.set(-hlX * (isHigh ? 0.52 : 0.65), targetY, targetZ);
+      this.vehicle.spotLightL.target.position.set(-hlX * (isHigh ? 0.30 : 0.44), targetY, targetZ);
       this.vehicle.spotLightL.target.updateMatrixWorld();
     }
 
-    // Subtle Volumetric Air Light-Shafts + Lens Flares (Night & Rain — never obscures road!)
+    // Fresnel-feathered Volumetric Air Beams + Anamorphic Headlight Lens Flares!
     if (this.vehicle.volumetricGroup) {
       this.vehicle.volumetricGroup.visible = on && strongNight;
-      const zScale = isHigh ? 1.55 : 1.0;
-      const xyScale = isHigh ? 1.15 : 1.0;
+      const zScale = isHigh ? 1.42 : 1.0;
+      const xyScale = isHigh ? 1.06 : 1.0;
       for (const ch of this.vehicle.volumetricGroup.children) {
         if (ch instanceof THREE.Mesh) {
           ch.scale.set(xyScale, xyScale, zScale);
+        } else if (ch instanceof THREE.Sprite) {
+          ch.scale.set(isHigh ? 1.85 : 1.35, isHigh ? 0.92 : 0.72, 1);
         }
       }
     }
     if (this.vehicle.volumetricMat) {
-      this.vehicle.volumetricMat.opacity = on && strongNight ? (isHigh ? 0.12 : 0.075) : 0.0;
+      this.vehicle.volumetricMat.uniforms.uOpacity.value = on && strongNight ? (isHigh ? 0.36 : 0.22) : 0.0;
     }
     if (this.vehicle.lensFlareMat) {
-      this.vehicle.lensFlareMat.opacity = on ? (isHigh ? 0.72 : strongNight ? 0.48 : 0.14) : 0.0;
+      this.vehicle.lensFlareMat.opacity = on ? (isHigh ? 0.88 : strongNight ? 0.66 : 0.14) : 0.0;
     }
 
     if (this.vehicle.beamGroup) {
       this.vehicle.beamGroup.visible = on;
     }
+    if (this.vehicle.headlightPoolMat) {
+      this.vehicle.headlightPoolMat.opacity = on && strongNight ? (isHigh ? 0.14 : 0.09) : 0.0;
+    }
     if (this.vehicle.taillightPoolMat) {
-      this.vehicle.taillightPoolMat.opacity = on ? (strongNight ? 0.34 : 0.08) : 0.0;
+      this.vehicle.taillightPoolMat.opacity = on ? (strongNight ? 0.36 : 0.08) : 0.0;
     }
   }
 
@@ -950,14 +955,40 @@ export class PlayerController {
     }
 
     if (this.cameraMode === 'hood') {
-      const fwdOffset = spec.length * 0.44;
-      const eyeHeight = Math.max(1.18, spec.height * 0.78);
+      const halfL = spec.length * 0.5;
+      const isTruck =
+        spec.archetype === 'truck_cargo' ||
+        spec.archetype === 'truck_tanker' ||
+        spec.archetype === 'truck_dump';
+      const hasLongHood = spec.hoodLenRatio >= 0.20 || Boolean(spec.hasTruckNose);
+      const hasShortNose = !hasLongHood && spec.hoodLenRatio >= 0.11;
+      const beltY = isTruck
+        ? spec.groundClearance + (spec.height - spec.groundClearance) * 0.50
+        : spec.groundClearance + (spec.height - spec.groundClearance) * 0.44;
+      const hoodLen = spec.length * Math.max(0.14, spec.hoodLenRatio);
+
+      // Frame EACH vehicle's own real 3D sculpted hood/nose at the bottom ~18% of screen
+      // (sedans, pickups, SUVs, Mercedes Booz tanker, vans & dababs all scale to their exact beltY!)
+      const fwdOffset = hasLongHood
+        ? Math.max(0.08, halfL - Math.min(1.38, Math.max(0.92, hoodLen * 0.74)))
+        : hasShortNose
+          ? halfL - Math.max(0.50, hoodLen * 0.78)
+          : halfL - 0.36;
+      const eyeHeight = hasLongHood
+        ? beltY + (isTruck ? 0.42 : 0.34)
+        : beltY + 0.32;
+      const lookDrop = hasLongHood ? (isTruck ? 1.55 : 1.18) : 1.08;
+
       const targetPos = new THREE.Vector3(
         this.pos.x + fx * fwdOffset + shakeX * 0.35,
         this.pos.y + eyeHeight + shakeY * 0.35,
         this.pos.z + fz * fwdOffset
       );
-      const targetLook = new THREE.Vector3(this.pos.x + fx * 30, this.pos.y + eyeHeight - 0.30, this.pos.z + fz * 30);
+      const targetLook = new THREE.Vector3(
+        this.pos.x + fx * 24,
+        this.pos.y + eyeHeight - lookDrop,
+        this.pos.z + fz * 24
+      );
       camera.position.copy(targetPos);
       camera.lookAt(targetLook);
       return;

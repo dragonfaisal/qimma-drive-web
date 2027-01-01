@@ -113,11 +113,19 @@ export class WeatherSystem {
   apply(id: WeatherId, world: WorldHandles, player: PlayerController): string {
     this.current = id;
     const isRain = id === 'rain';
+    const isNight = id === 'night';
     this.rainLines.visible = isRain;
 
-    // Glossy wet asphalt sheen during rain vs natural dry asphalt
-    world.asphaltMat.roughness = isRain ? 0.18 : 0.84;
-    world.asphaltMat.metalness = isRain ? 0.24 : 0.05;
+    // Dynamic Asphalt PBR response:
+    // - Rain: glossy wet specular reflections
+    // - Night: crisp cracked tarmac micro-specular & deep normal relief catching LED beams!
+    // - Day/Sunset: natural dry urban asphalt
+    world.asphaltMat.roughness = isRain ? 0.18 : isNight ? 0.46 : 0.78;
+    world.asphaltMat.metalness = isRain ? 0.26 : isNight ? 0.16 : 0.06;
+    world.asphaltMat.normalScale.set(
+      isNight ? 1.75 : isRain ? 1.25 : 1.1,
+      isNight ? 1.75 : isRain ? 1.25 : 1.1
+    );
     world.asphaltMat.color.setHex(isRain ? 0x8f9dad : 0xffffff);
 
     if (id === 'sunset') {
@@ -137,27 +145,27 @@ export class WeatherSystem {
       this.sunLight.position.set(140, 56, -95);
       world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 0.50));
       world.lampBulbMat.emissiveIntensity = 1.6;
-      this.lampLightEnergy = 12;
+      this.lampLightEnergy = 11;
       player.setHeadlights(true, false);
     } else if (id === 'night') {
-      // True high-contrast Yemeni mountain night: dark distant asphalt so twin LED/Halogen beams slice vividly!
-      this.skyMat.uniforms.topColor.value.setHex(0x02050d);
-      this.skyMat.uniforms.midColor.value.setHex(0x050a18);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x0b1428);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x04070d);
+      // True high-contrast Yemeni mountain night: dark distant asphalt so twin LED/Halogen beams + golden streetlamp halos shine vividly!
+      this.skyMat.uniforms.topColor.value.setHex(0x02040a);
+      this.skyMat.uniforms.midColor.value.setHex(0x040814);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x091122);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x03060b);
       this.skyMat.uniforms.sunDir.value.set(-0.52, 0.58, 0.62).normalize();
       this.skyMat.uniforms.sunColor.value.setHex(0xc8dcff);
-      this.skyMat.uniforms.sunIntensity.value = 0.44;
-      this.scene.fog = new THREE.FogExp2(0x060a14, 0.0024);
-      this.hemiLight.color.setHex(0x2d4270);
-      this.hemiLight.groundColor.setHex(0x060a0c);
-      this.hemiLight.intensity = 0.16;
-      this.sunLight.color.setHex(0x6886c4);
-      this.sunLight.intensity = 0.14;
+      this.skyMat.uniforms.sunIntensity.value = 0.36;
+      this.scene.fog = new THREE.FogExp2(0x04070e, 0.0025);
+      this.hemiLight.color.setHex(0x223254);
+      this.hemiLight.groundColor.setHex(0x030507);
+      this.hemiLight.intensity = 0.11;
+      this.sunLight.color.setHex(0x5c7ab8);
+      this.sunLight.intensity = 0.10;
       this.sunLight.position.set(-90, 95, 80);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.95));
-      world.lampBulbMat.emissiveIntensity = 3.2;
-      this.lampLightEnergy = 16;
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 2.15));
+      world.lampBulbMat.emissiveIntensity = 3.8;
+      this.lampLightEnergy = 28;
       player.setHeadlights(true, true);
     } else if (id === 'morning') {
       this.skyMat.uniforms.topColor.value.setHex(0x236ec8);
