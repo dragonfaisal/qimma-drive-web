@@ -441,24 +441,24 @@ export function createVehicleInstance(
     const hlY = Math.max(0.76, spec.groundClearance + (spec.height - spec.groundClearance) * 0.36);
     const hlX = Math.max(0.44, halfW - 0.26);
 
-    // 1. Powerful Dual SpotLights aimed 46m down the road (genuinely lights asphalt, curbs & traffic!)
-    spotLight = new THREE.SpotLight(0xfff1cc, 14, 108, Math.PI * 0.28, 0.66, 0.95);
+    // 1. Calibrated Warm Dual SpotLights (25 intensity at night, #fff2d6, zero white blowout!)
+    spotLight = new THREE.SpotLight(0xfff2d6, 10, 68, 0.52, 0.78, 1.45);
     spotLight.position.set(hlX, hlY, -halfL + 0.08);
     const targetR = new THREE.Object3D();
-    targetR.position.set(hlX * 0.85, -0.55, -halfL - 46);
+    targetR.position.set(hlX * 0.82, -0.35, -halfL - 48);
     bodyGroup.add(targetR);
     spotLight.target = targetR;
     bodyGroup.add(spotLight);
 
-    spotLightL = new THREE.SpotLight(0xfff1cc, 14, 108, Math.PI * 0.28, 0.66, 0.95);
+    spotLightL = new THREE.SpotLight(0xfff2d6, 10, 68, 0.52, 0.78, 1.45);
     spotLightL.position.set(-hlX, hlY, -halfL + 0.08);
     const targetL = new THREE.Object3D();
-    targetL.position.set(-hlX * 0.85, -0.55, -halfL - 46);
+    targetL.position.set(-hlX * 0.82, -0.35, -halfL - 48);
     bodyGroup.add(targetL);
     spotLightL.target = targetL;
     bodyGroup.add(spotLightL);
 
-    // 2. Real Ground-Projected Dual-Beam Headlight Asphalt Pool (58m forward reach!)
+    // 2. Subtle Warm Road Tint + Rear Red Taillight Reflection (NO white additive blowout!)
     beamGroup = new THREE.Group();
     beamGroup.name = 'HeadlightRoadProjectionGroup';
 
@@ -467,48 +467,39 @@ export function createVehicleInstance(
     hlCanvas.height = 512;
     const hctx = hlCanvas.getContext('2d')!;
     hctx.clearRect(0, 0, 256, 512);
-    // Draw twin forward-widening halogen/xenon beams (y=512 is near bumper, y=0 is 58m ahead)
-    for (const bx of [102, 154]) {
-      const grad = hctx.createLinearGradient(bx, 504, bx, 12);
-      grad.addColorStop(0.0, 'rgba(255, 248, 224, 0.78)');
-      grad.addColorStop(0.18, 'rgba(255, 240, 200, 0.62)');
-      grad.addColorStop(0.52, 'rgba(255, 228, 175, 0.34)');
-      grad.addColorStop(0.82, 'rgba(255, 214, 150, 0.12)');
-      grad.addColorStop(1.0, 'rgba(255, 200, 120, 0.0)');
+    for (const bx of [104, 152]) {
+      const grad = hctx.createLinearGradient(bx, 504, bx, 18);
+      grad.addColorStop(0.0, 'rgba(255, 240, 206, 0.22)');
+      grad.addColorStop(0.32, 'rgba(255, 232, 186, 0.16)');
+      grad.addColorStop(0.68, 'rgba(255, 222, 165, 0.08)');
+      grad.addColorStop(1.0, 'rgba(255, 210, 140, 0.0)');
       hctx.fillStyle = grad;
       hctx.beginPath();
-      hctx.moveTo(bx - 16, 508);
-      hctx.lineTo(bx + 16, 508);
-      hctx.lineTo(bx + 86, 16);
-      hctx.lineTo(bx - 86, 16);
+      hctx.moveTo(bx - 14, 508);
+      hctx.lineTo(bx + 14, 508);
+      hctx.lineTo(bx + 78, 18);
+      hctx.lineTo(bx - 78, 18);
       hctx.closePath();
       hctx.fill();
     }
-    // Soft bright close-range road hotspot right in front of headlights
-    const coreGrad = hctx.createRadialGradient(128, 445, 10, 128, 415, 108);
-    coreGrad.addColorStop(0.0, 'rgba(255, 252, 236, 0.65)');
-    coreGrad.addColorStop(0.55, 'rgba(255, 236, 190, 0.28)');
-    coreGrad.addColorStop(1.0, 'rgba(255, 220, 155, 0.0)');
-    hctx.fillStyle = coreGrad;
-    hctx.fillRect(0, 260, 256, 252);
 
     const hlTex = new THREE.CanvasTexture(hlCanvas);
     hlTex.colorSpace = THREE.SRGBColorSpace;
     headlightPoolMat = new THREE.MeshBasicMaterial({
       map: hlTex,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.0,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
     });
-    const hlPoolGeo = new THREE.PlaneGeometry(14.0, 58.0);
+    const hlPoolGeo = new THREE.PlaneGeometry(13.0, 54.0);
     hlPoolGeo.rotateX(-Math.PI / 2);
     const hlPoolMesh = new THREE.Mesh(hlPoolGeo, headlightPoolMat);
     hlPoolMesh.name = 'HeadlightRoadPool';
-    hlPoolMesh.position.set(0, 0.06, -halfL - 29.2);
+    hlPoolMesh.position.set(0, 0.055, -halfL - 27.5);
     hlPoolMesh.renderOrder = 3;
     beamGroup.add(hlPoolMesh);
 
@@ -519,10 +510,10 @@ export function createVehicleInstance(
     const tctx = tlCanvas.getContext('2d')!;
     tctx.clearRect(0, 0, 128, 128);
     for (const tx of [38, 90]) {
-      const rg = tctx.createRadialGradient(tx, 26, 4, tx, 56, 54);
-      rg.addColorStop(0.0, 'rgba(255, 42, 28, 0.78)');
-      rg.addColorStop(0.45, 'rgba(230, 22, 18, 0.34)');
-      rg.addColorStop(1.0, 'rgba(180, 10, 10, 0.0)');
+      const rg = tctx.createRadialGradient(tx, 26, 4, tx, 56, 52);
+      rg.addColorStop(0.0, 'rgba(245, 42, 28, 0.56)');
+      rg.addColorStop(0.45, 'rgba(215, 22, 18, 0.24)');
+      rg.addColorStop(1.0, 'rgba(160, 10, 10, 0.0)');
       tctx.fillStyle = rg;
       tctx.fillRect(0, 0, 128, 128);
     }
@@ -531,23 +522,22 @@ export function createVehicleInstance(
     taillightPoolMat = new THREE.MeshBasicMaterial({
       map: tlTex,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.30,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
     });
-    const tlPoolGeo = new THREE.PlaneGeometry(4.8, 5.2);
+    const tlPoolGeo = new THREE.PlaneGeometry(4.6, 5.0);
     tlPoolGeo.rotateX(-Math.PI / 2);
     const tlPoolMesh = new THREE.Mesh(tlPoolGeo, taillightPoolMat);
     tlPoolMesh.name = 'TaillightRoadPool';
-    tlPoolMesh.position.set(0, 0.055, halfL + 2.3);
+    tlPoolMesh.position.set(0, 0.05, halfL + 2.2);
     tlPoolMesh.renderOrder = 3;
     beamGroup.add(tlPoolMesh);
 
     beamGroup.visible = false;
-    // Attached to ground-aligned root so the light pool projects cleanly across the asphalt!
     root.add(beamGroup);
 
     // 4. Emergency Roof Strobe Light (Police / Ambulance special ability!)

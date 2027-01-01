@@ -7,6 +7,17 @@ export type VehicleCategory = 1 | 2 | 3 | 4;
 export type VehicleEra = 'قديم' | 'متوسط' | 'حديث';
 export type PlateKind = 'private' | 'taxi' | 'transport';
 export type VehicleSoundProfile = 'shas_4x4' | 'diesel_heavy' | 'sedan_taxi' | 'dabab_mini';
+export type EngineAudioBank =
+  | 'bank_v8_luxury'
+  | 'bank_shas_classic'
+  | 'bank_v6_modern'
+  | 'bank_old_4cyl_pickup'
+  | 'bank_modern_sedan'
+  | 'bank_v6_sedan'
+  | 'bank_dabab_3cyl'
+  | 'bank_van_diesel'
+  | 'bank_bus_coaster'
+  | 'bank_heavy_truck_diesel';
 export type VehicleHornType = 'horn_car' | 'horn_bus' | 'horn_truck';
 export type VehicleSpecialAbility = '4x4_low' | 'siren' | 'sport_boost' | 'agile_city' | 'heavy_air_brake';
 
@@ -89,6 +100,12 @@ export interface VehiclePhysicsSpec {
   massKg: number;           // realistic vehicle mass in kg
   suspensionRoll: number;   // 0.45 (stiff sporty) .. 1.35 (soft tippy Dabab)
   rollStiffness: number;    // inverse stiffness helper
+  // Exact 6-Stat Garage Ratings (v8.5-web — directly coupled to physics!)
+  accelRating: number;
+  stabilityRating: number;
+  brakeRating: number;
+  torqueRating: number;
+  driftRating: number;
   // UI compatibility aliases
   accelRate: number;
   climbTorque: number;
@@ -156,6 +173,8 @@ export interface VehicleCatalogEntry {
   trafficWeight: number;
   // Audio Profile & 34/34 Unique Model Audio Signature (v8-web)
   soundProfile: VehicleSoundProfile;
+  engineBank: EngineAudioBank;
+  engineLabelAr: string;
   hornType: VehicleHornType;
   specialAbility: VehicleSpecialAbility;
   audioSignature: VehicleAudioSignature;
@@ -177,6 +196,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   {
     id: 'shas_old',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_shas_classic',
+    engineLabelAr: '6 سلندر 4.5L كلاسيكي',
     hornType: 'horn_car',
     nameAr: 'شاص تويوتا قديم (85–98)',
     subtitleAr: 'مقدمة مربعة • كشافات دائرية • صدام حديد',
@@ -212,11 +233,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 7,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 0.89, exhaustBassDb: 5.8, midPresenceDb: 2.4, turboWhine: 0.08, idleRumble: 0.92 },
-    physics: { maxSpeedKmh: 150, accelForce: 14.2, hillClimbTorque: 95, brakeForce: 33.2, maxSteerAngle: 0.63, driftFactor: 0.95, massKg: 2140, suspensionRoll: 1.06, rollStiffness: 0.943, accelRate: 14.2, climbTorque: 95, stability: 77, turnRate: 1.01 },
+    physics: { maxSpeedKmh: 138, accelForce: 15.69, hillClimbTorque: 96, brakeForce: 35.1, maxSteerAngle: 0.63, driftFactor: 0.937, massKg: 2140, suspensionRoll: 0.961, rollStiffness: 1.041, accelRating: 68, stabilityRating: 66, brakeRating: 64, torqueRating: 96, driftRating: 88, accelRate: 15.69, climbTorque: 96, stability: 66, turnRate: 1.01 },
   },
   {
     id: 'shas_2000',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_shas_classic',
+    engineLabelAr: '6 سلندر 4.5L أبو شنب',
     hornType: 'horn_car',
     nameAr: 'شاص 2000–2006 (أبو شنب)',
     subtitleAr: 'خط جانبي تراثي • شبك كروم • حوض مفصّل',
@@ -256,11 +279,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 9,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 0.94, exhaustBassDb: 5.1, midPresenceDb: 1.8, turboWhine: 0.14, idleRumble: 0.85 },
-    physics: { maxSpeedKmh: 157, accelForce: 15.4, hillClimbTorque: 97, brakeForce: 34.8, maxSteerAngle: 0.65, driftFactor: 0.98, massKg: 2230, suspensionRoll: 1.0, rollStiffness: 1.0, accelRate: 15.4, climbTorque: 97, stability: 81, turnRate: 1.04 },
+    physics: { maxSpeedKmh: 148, accelForce: 16.68, hillClimbTorque: 97, brakeForce: 36.2, maxSteerAngle: 0.65, driftFactor: 0.963, massKg: 2230, suspensionRoll: 0.905, rollStiffness: 1.105, accelRating: 74, stabilityRating: 70, brakeRating: 68, torqueRating: 97, driftRating: 91, accelRate: 16.68, climbTorque: 97, stability: 70, turnRate: 1.04 },
   },
   {
     id: 'shas_new',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_v6_modern',
+    engineLabelAr: 'V6 4.0L بنزين',
     hornType: 'horn_car',
     nameAr: 'شاص تويوتا حديث (2015–2024)',
     subtitleAr: 'رفارف بارزة • رول بار • إسطبات مقسّمة',
@@ -302,11 +327,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 10,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.01, exhaustBassDb: 4.4, midPresenceDb: 1.2, turboWhine: 0.24, idleRumble: 0.78 },
-    physics: { maxSpeedKmh: 165, accelForce: 16.9, hillClimbTorque: 99, brakeForce: 36.8, maxSteerAngle: 0.67, driftFactor: 1.0, massKg: 2290, suspensionRoll: 0.94, rollStiffness: 1.064, accelRate: 16.9, climbTorque: 99, stability: 85, turnRate: 1.07 },
+    physics: { maxSpeedKmh: 165, accelForce: 18.01, hillClimbTorque: 99, brakeForce: 38.95, maxSteerAngle: 0.67, driftFactor: 0.988, massKg: 2290, suspensionRoll: 0.827, rollStiffness: 1.209, accelRating: 82, stabilityRating: 76, brakeRating: 78, torqueRating: 99, driftRating: 94, accelRate: 18.01, climbTorque: 99, stability: 76, turnRate: 1.07 },
   },
   {
     id: 'shas_double',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_v6_modern',
+    engineLabelAr: 'V6 4.0L غمارتين',
     hornType: 'horn_car',
     nameAr: 'شاص غمارتين (4 أبواب)',
     subtitleAr: 'مقصورة 4 أبواب + حوض جبلي للقرى',
@@ -345,11 +372,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 7,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 0.96, exhaustBassDb: 4.9, midPresenceDb: 1.5, turboWhine: 0.2, idleRumble: 0.83 },
-    physics: { maxSpeedKmh: 159, accelForce: 15.1, hillClimbTorque: 96, brakeForce: 34.4, maxSteerAngle: 0.62, driftFactor: 0.91, massKg: 2440, suspensionRoll: 0.96, rollStiffness: 1.042, accelRate: 15.1, climbTorque: 96, stability: 84, turnRate: 0.99 },
+    physics: { maxSpeedKmh: 158, accelForce: 17.02, hillClimbTorque: 95, brakeForce: 38.12, maxSteerAngle: 0.62, driftFactor: 0.885, massKg: 2440, suspensionRoll: 0.853, rollStiffness: 1.172, accelRating: 76, stabilityRating: 74, brakeRating: 75, torqueRating: 95, driftRating: 82, accelRate: 17.02, climbTorque: 95, stability: 74, turnRate: 0.99 },
   },
   {
     id: 'lc70_short',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_v6_modern',
+    engineLabelAr: 'V6 4.0L ربع',
     hornType: 'horn_car',
     nameAr: 'تويوتا حبة وربع (ربع 70)',
     subtitleAr: 'هيكل قصير مرتفع • عجلة خلفية',
@@ -387,11 +416,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 6,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.04, exhaustBassDb: 4.7, midPresenceDb: 2.9, turboWhine: 0.26, idleRumble: 0.81 },
-    physics: { maxSpeedKmh: 161, accelForce: 17.3, hillClimbTorque: 98, brakeForce: 37.2, maxSteerAngle: 0.72, driftFactor: 0.97, massKg: 1930, suspensionRoll: 1.08, rollStiffness: 0.926, accelRate: 17.3, climbTorque: 98, stability: 76, turnRate: 1.15 },
+    physics: { maxSpeedKmh: 162, accelForce: 18.68, hillClimbTorque: 96, brakeForce: 38.4, maxSteerAngle: 0.72, driftFactor: 1.006, massKg: 1930, suspensionRoll: 0.904, rollStiffness: 1.106, accelRating: 86, stabilityRating: 72, brakeRating: 76, torqueRating: 96, driftRating: 96, accelRate: 18.68, climbTorque: 96, stability: 72, turnRate: 1.15 },
   },
   {
     id: 'lc_80_old',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_shas_classic',
+    engineLabelAr: '6 سلندر 4.5L صالون',
     hornType: 'horn_car',
     nameAr: 'صالون لاندكروزر قديم (80/90)',
     subtitleAr: 'صالون كلاسيكي ضخم • شبك سقف',
@@ -432,11 +463,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 6,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 0.87, exhaustBassDb: 6.2, midPresenceDb: 0.9, turboWhine: 0.1, idleRumble: 0.94 },
-    physics: { maxSpeedKmh: 154, accelForce: 14.6, hillClimbTorque: 93, brakeForce: 33.8, maxSteerAngle: 0.61, driftFactor: 0.84, massKg: 2520, suspensionRoll: 0.98, rollStiffness: 1.02, accelRate: 14.6, climbTorque: 93, stability: 86, turnRate: 0.95 },
+    physics: { maxSpeedKmh: 156, accelForce: 16.35, hillClimbTorque: 94, brakeForce: 37.85, maxSteerAngle: 0.61, driftFactor: 0.799, massKg: 2520, suspensionRoll: 0.796, rollStiffness: 1.256, accelRating: 72, stabilityRating: 80, brakeRating: 74, torqueRating: 94, driftRating: 72, accelRate: 16.35, climbTorque: 94, stability: 80, turnRate: 0.95 },
   },
   {
     id: 'lc_300_new',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_v8_luxury',
+    engineLabelAr: 'V8 4.6L فاخر',
     hornType: 'horn_car',
     nameAr: 'صالون لاندكروزر حديث (300)',
     subtitleAr: 'واجهة فخمة عريضة • كشافات LED',
@@ -475,11 +508,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 6,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 0.98, exhaustBassDb: 5.4, midPresenceDb: 0.6, turboWhine: 0.56, idleRumble: 0.72 },
-    physics: { maxSpeedKmh: 168, accelForce: 17.8, hillClimbTorque: 99, brakeForce: 38.4, maxSteerAngle: 0.64, driftFactor: 0.86, massKg: 2660, suspensionRoll: 0.82, rollStiffness: 1.22, accelRate: 17.8, climbTorque: 99, stability: 92, turnRate: 1.03 },
+    physics: { maxSpeedKmh: 195, accelForce: 19.17, hillClimbTorque: 98, brakeForce: 41.15, maxSteerAngle: 0.64, driftFactor: 0.825, massKg: 2660, suspensionRoll: 0.672, rollStiffness: 1.488, accelRating: 89, stabilityRating: 88, brakeRating: 86, torqueRating: 98, driftRating: 75, accelRate: 19.17, climbTorque: 98, stability: 88, turnRate: 1.03 },
   },
   {
     id: 'hilux_old',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_old_4cyl_pickup',
+    engineLabelAr: '4 سلندر 2.4L كلاسيكي',
     hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس قديم (89–97)',
     subtitleAr: 'غمارتين كلاسيكي بخط جانبي تراثي',
@@ -516,11 +551,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.06, exhaustBassDb: 3.1, midPresenceDb: 2.6, turboWhine: 0.06, idleRumble: 0.79 },
-    physics: { maxSpeedKmh: 151, accelForce: 14.4, hillClimbTorque: 89, brakeForce: 34.2, maxSteerAngle: 0.66, driftFactor: 0.9, massKg: 1740, suspensionRoll: 1.02, rollStiffness: 0.98, accelRate: 14.4, climbTorque: 89, stability: 79, turnRate: 1.06 },
+    physics: { maxSpeedKmh: 136, accelForce: 15.19, hillClimbTorque: 84, brakeForce: 35.65, maxSteerAngle: 0.66, driftFactor: 0.902, massKg: 1740, suspensionRoll: 0.92, rollStiffness: 1.087, accelRating: 65, stabilityRating: 69, brakeRating: 66, torqueRating: 84, driftRating: 84, accelRate: 15.19, climbTorque: 84, stability: 69, turnRate: 1.06 },
   },
   {
     id: 'hilux_2010',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 2.7L بنزين',
     hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس 2006–2015',
     subtitleAr: 'غمارتين انسيابي • شبك ومرايا كروم',
@@ -558,11 +595,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 10,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.09, exhaustBassDb: 2.6, midPresenceDb: 1.9, turboWhine: 0.18, idleRumble: 0.71 },
-    physics: { maxSpeedKmh: 160, accelForce: 15.9, hillClimbTorque: 92, brakeForce: 36.2, maxSteerAngle: 0.67, driftFactor: 0.93, massKg: 1910, suspensionRoll: 0.92, rollStiffness: 1.087, accelRate: 15.9, climbTorque: 92, stability: 84, turnRate: 1.08 },
+    physics: { maxSpeedKmh: 155, accelForce: 17.18, hillClimbTorque: 88, brakeForce: 38.67, maxSteerAngle: 0.67, driftFactor: 0.945, massKg: 1910, suspensionRoll: 0.833, rollStiffness: 1.2, accelRating: 77, stabilityRating: 75, brakeRating: 77, torqueRating: 88, driftRating: 89, accelRate: 17.18, climbTorque: 88, stability: 75, turnRate: 1.08 },
   },
   {
     id: 'hilux_new',
     soundProfile: 'shas_4x4',
+    engineBank: 'bank_van_diesel',
+    engineLabelAr: '2.8L تيربو ديزل',
     hornType: 'horn_car',
     nameAr: 'تويوتا هايلوكس حديث (2020+)',
     subtitleAr: 'واجهة هجومية • شبك سداسي • رول بار',
@@ -600,11 +639,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 9,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.03, exhaustBassDb: 3.5, midPresenceDb: 1.4, turboWhine: 0.42, idleRumble: 0.74 },
-    physics: { maxSpeedKmh: 167, accelForce: 16.7, hillClimbTorque: 95, brakeForce: 37.6, maxSteerAngle: 0.68, driftFactor: 0.94, massKg: 2060, suspensionRoll: 0.87, rollStiffness: 1.149, accelRate: 16.7, climbTorque: 95, stability: 87, turnRate: 1.09 },
+    physics: { maxSpeedKmh: 170, accelForce: 18.18, hillClimbTorque: 92, brakeForce: 40.33, maxSteerAngle: 0.68, driftFactor: 0.954, massKg: 2060, suspensionRoll: 0.758, rollStiffness: 1.319, accelRating: 83, stabilityRating: 81, brakeRating: 83, torqueRating: 92, driftRating: 90, accelRate: 18.18, climbTorque: 92, stability: 81, turnRate: 1.09 },
   },
   {
     id: 'vitara_old',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 2.0L مدمج',
     hornType: 'horn_car',
     nameAr: 'سوزوكي فيتارا / راف فور قديم',
     subtitleAr: 'جيب صغير مدمج • عجلة خلفية',
@@ -642,11 +683,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: '4x4_low',
     audioSignature: { basePitch: 1.13, exhaustBassDb: 1.8, midPresenceDb: 2.2, turboWhine: 0.12, idleRumble: 0.66 },
-    physics: { maxSpeedKmh: 148, accelForce: 15.0, hillClimbTorque: 84, brakeForce: 36.4, maxSteerAngle: 0.74, driftFactor: 0.8, massKg: 1360, suspensionRoll: 0.97, rollStiffness: 1.031, accelRate: 15.0, climbTorque: 84, stability: 82, turnRate: 1.18 },
+    physics: { maxSpeedKmh: 145, accelForce: 16.52, hillClimbTorque: 76, brakeForce: 39.23, maxSteerAngle: 0.74, driftFactor: 0.782, massKg: 1360, suspensionRoll: 0.772, rollStiffness: 1.295, accelRating: 73, stabilityRating: 82, brakeRating: 79, torqueRating: 76, driftRating: 70, accelRate: 16.52, climbTorque: 76, stability: 82, turnRate: 1.18 },
   },
   {
     id: 'santafe_new',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '2.5L عائلي ناعم',
     hornType: 'horn_car',
     nameAr: 'هيونداي سانتافي / توسان',
     subtitleAr: 'SUV عائلي عصري • سقف انسيابي',
@@ -684,7 +727,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 7,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.07, exhaustBassDb: 2.2, midPresenceDb: 0.8, turboWhine: 0.34, idleRumble: 0.6 },
-    physics: { maxSpeedKmh: 171, accelForce: 17.1, hillClimbTorque: 86, brakeForce: 39.2, maxSteerAngle: 0.68, driftFactor: 0.76, massKg: 1730, suspensionRoll: 0.76, rollStiffness: 1.316, accelRate: 17.1, climbTorque: 86, stability: 91, turnRate: 1.11 },
+    physics: { maxSpeedKmh: 176, accelForce: 18.34, hillClimbTorque: 82, brakeForce: 41.42, maxSteerAngle: 0.68, driftFactor: 0.73, massKg: 1730, suspensionRoll: 0.647, rollStiffness: 1.546, accelRating: 84, stabilityRating: 89, brakeRating: 87, torqueRating: 82, driftRating: 64, accelRate: 18.34, climbTorque: 82, stability: 89, turnRate: 1.11 },
   },
 
   // =========================================================================
@@ -693,6 +736,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   {
     id: 'dabab_suzuki',
     soundProfile: 'dabab_mini',
+    engineBank: 'bank_dabab_3cyl',
+    engineLabelAr: '3 سلندر 800cc قديم',
     hornType: 'horn_car',
     nameAr: 'دباب سوزوكي قديم (Carry 90s)',
     subtitleAr: 'مقدمة عمودية • كشافات دائرية • أجرة',
@@ -730,11 +775,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 12,
     specialAbility: 'agile_city',
     audioSignature: { basePitch: 0.94, exhaustBassDb: 0.8, midPresenceDb: 3.2, turboWhine: 0.05, idleRumble: 0.86 },
-    physics: { maxSpeedKmh: 95, accelForce: 11.6, hillClimbTorque: 61, brakeForce: 35.4, maxSteerAngle: 0.86, driftFactor: 0.7, massKg: 810, suspensionRoll: 1.34, rollStiffness: 0.746, accelRate: 11.6, climbTorque: 61, stability: 66, turnRate: 1.42 },
+    physics: { maxSpeedKmh: 96, accelForce: 14.03, hillClimbTorque: 68, brakeForce: 35.38, maxSteerAngle: 0.86, driftFactor: 0.816, massKg: 810, suspensionRoll: 1.073, rollStiffness: 0.932, accelRating: 58, stabilityRating: 62, brakeRating: 65, torqueRating: 68, driftRating: 74, accelRate: 14.03, climbTorque: 68, stability: 62, turnRate: 1.42 },
   },
   {
     id: 'dabab_damas',
     soundProfile: 'dabab_mini',
+    engineBank: 'bank_dabab_3cyl',
+    engineLabelAr: '3 سلندر 800cc داماس',
     hornType: 'horn_car',
     nameAr: 'دباب دايو داماس (أجرة)',
     subtitleAr: 'أيقونة شوارع إب • مقدمة مائلة قليلاً',
@@ -772,11 +819,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 15,
     specialAbility: 'agile_city',
     audioSignature: { basePitch: 1.02, exhaustBassDb: 1.4, midPresenceDb: 2.3, turboWhine: 0.09, idleRumble: 0.78 },
-    physics: { maxSpeedKmh: 101, accelForce: 12.4, hillClimbTorque: 65, brakeForce: 36.2, maxSteerAngle: 0.84, driftFactor: 0.73, massKg: 855, suspensionRoll: 1.28, rollStiffness: 0.781, accelRate: 12.4, climbTorque: 65, stability: 69, turnRate: 1.39 },
+    physics: { maxSpeedKmh: 104, accelForce: 14.86, hillClimbTorque: 70, brakeForce: 36.2, maxSteerAngle: 0.84, driftFactor: 0.834, massKg: 855, suspensionRoll: 1.026, rollStiffness: 0.975, accelRating: 63, stabilityRating: 65, brakeRating: 68, torqueRating: 70, driftRating: 76, accelRate: 14.86, climbTorque: 70, stability: 65, turnRate: 1.39 },
   },
   {
     id: 'dabab_changan',
     soundProfile: 'dabab_mini',
+    engineBank: 'bank_dabab_3cyl',
+    engineLabelAr: '4 سلندر 1.0L صغير',
     hornType: 'horn_car',
     nameAr: 'دباب سوزوكي إيفري / شنجان',
     subtitleAr: 'دباب حديث أطول بمقدمة بارزة قليلاً',
@@ -814,11 +863,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 10,
     specialAbility: 'agile_city',
     audioSignature: { basePitch: 1.11, exhaustBassDb: 1.9, midPresenceDb: 1.5, turboWhine: 0.15, idleRumble: 0.68 },
-    physics: { maxSpeedKmh: 108, accelForce: 13.2, hillClimbTorque: 70, brakeForce: 37.0, maxSteerAngle: 0.81, driftFactor: 0.74, massKg: 935, suspensionRoll: 1.18, rollStiffness: 0.847, accelRate: 13.2, climbTorque: 70, stability: 74, turnRate: 1.33 },
+    physics: { maxSpeedKmh: 114, accelForce: 15.52, hillClimbTorque: 74, brakeForce: 37.58, maxSteerAngle: 0.81, driftFactor: 0.791, massKg: 935, suspensionRoll: 0.95, rollStiffness: 1.053, accelRating: 67, stabilityRating: 70, brakeRating: 73, torqueRating: 74, driftRating: 71, accelRate: 15.52, climbTorque: 74, stability: 70, turnRate: 1.33 },
   },
   {
     id: 'hiace_old',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_van_diesel',
+    engineLabelAr: 'ديزل 2.4L فرزة قديم',
     hornType: 'horn_bus',
     nameAr: 'باص فرزة هايس قديم (H100)',
     subtitleAr: 'وجه مسطح • نوافذ كاملة • خط فرزة',
@@ -856,11 +907,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 11,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.95, exhaustBassDb: 4.2, midPresenceDb: 2.5, turboWhine: 0.28, idleRumble: 0.88 },
-    physics: { maxSpeedKmh: 121, accelForce: 10.6, hillClimbTorque: 80, brakeForce: 29.8, maxSteerAngle: 0.59, driftFactor: 0.54, massKg: 2240, suspensionRoll: 1.07, rollStiffness: 0.935, accelRate: 10.6, climbTorque: 80, stability: 78, turnRate: 0.91 },
+    physics: { maxSpeedKmh: 120, accelForce: 14.36, hillClimbTorque: 82, brakeForce: 35.65, maxSteerAngle: 0.59, driftFactor: 0.679, massKg: 2240, suspensionRoll: 0.943, rollStiffness: 1.06, accelRating: 60, stabilityRating: 68, brakeRating: 66, torqueRating: 82, driftRating: 58, accelRate: 14.36, climbTorque: 82, stability: 68, turnRate: 0.91 },
   },
   {
     id: 'hiace_2012',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_van_diesel',
+    engineLabelAr: 'تيربو ديزل 2.5L هايس',
     hornType: 'horn_bus',
     nameAr: 'باص فرزة هايس (H200)',
     subtitleAr: 'طويل وعريض • شبك سقف • باب سحاب',
@@ -900,11 +953,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 13,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 1.01, exhaustBassDb: 4.8, midPresenceDb: 1.6, turboWhine: 0.52, idleRumble: 0.8 },
-    physics: { maxSpeedKmh: 131, accelForce: 11.7, hillClimbTorque: 85, brakeForce: 31.2, maxSteerAngle: 0.57, driftFactor: 0.58, massKg: 2510, suspensionRoll: 1.01, rollStiffness: 0.99, accelRate: 11.7, climbTorque: 85, stability: 82, turnRate: 0.89 },
+    physics: { maxSpeedKmh: 136, accelForce: 15.85, hillClimbTorque: 86, brakeForce: 37.85, maxSteerAngle: 0.57, driftFactor: 0.696, massKg: 2510, suspensionRoll: 0.845, rollStiffness: 1.183, accelRating: 69, stabilityRating: 76, brakeRating: 74, torqueRating: 86, driftRating: 60, accelRate: 15.85, climbTorque: 86, stability: 76, turnRate: 0.89 },
   },
   {
     id: 'voxy_bus',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: 'بنزين 2.0L عائلي',
     hornType: 'horn_bus',
     nameAr: 'باص تويوتا فوكسي / نوها',
     subtitleAr: 'فان عائلي وأجرة بين المدن • زجاج واسع',
@@ -942,11 +997,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: 'agile_city',
     audioSignature: { basePitch: 1.08, exhaustBassDb: 3.3, midPresenceDb: 1.1, turboWhine: 0.36, idleRumble: 0.69 },
-    physics: { maxSpeedKmh: 137, accelForce: 13.1, hillClimbTorque: 83, brakeForce: 33.4, maxSteerAngle: 0.62, driftFactor: 0.61, massKg: 2180, suspensionRoll: 0.91, rollStiffness: 1.099, accelRate: 13.1, climbTorque: 83, stability: 86, turnRate: 0.97 },
+    physics: { maxSpeedKmh: 148, accelForce: 16.85, hillClimbTorque: 80, brakeForce: 40.05, maxSteerAngle: 0.62, driftFactor: 0.662, massKg: 2180, suspensionRoll: 0.736, rollStiffness: 1.359, accelRating: 75, stabilityRating: 84, brakeRating: 82, torqueRating: 80, driftRating: 56, accelRate: 16.85, climbTorque: 80, stability: 84, turnRate: 0.97 },
   },
   {
     id: 'h1_starex',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_van_diesel',
+    engineLabelAr: 'تيربو ديزل 2.5L ستاركس',
     hornType: 'horn_bus',
     nameAr: 'باص هيونداي H1 / ستاريكس',
     subtitleAr: 'مقدمة طويلة مائلة • نوافذ كبيرة',
@@ -984,11 +1041,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.98, exhaustBassDb: 4.5, midPresenceDb: 0.8, turboWhine: 0.58, idleRumble: 0.76 },
-    physics: { maxSpeedKmh: 138, accelForce: 12.6, hillClimbTorque: 84, brakeForce: 32.4, maxSteerAngle: 0.6, driftFactor: 0.57, massKg: 2670, suspensionRoll: 0.95, rollStiffness: 1.053, accelRate: 12.6, climbTorque: 84, stability: 85, turnRate: 0.93 },
+    physics: { maxSpeedKmh: 150, accelForce: 16.68, hillClimbTorque: 85, brakeForce: 39.5, maxSteerAngle: 0.6, driftFactor: 0.713, massKg: 2670, suspensionRoll: 0.778, rollStiffness: 1.285, accelRating: 74, stabilityRating: 81, brakeRating: 80, torqueRating: 85, driftRating: 62, accelRate: 16.68, climbTorque: 85, stability: 81, turnRate: 0.93 },
   },
   {
     id: 'coaster_bus',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_bus_coaster',
+    engineLabelAr: 'ديزل حافلات 4.2L',
     hornType: 'horn_bus',
     nameAr: 'باص تويوتا كوستر (ركاب)',
     subtitleAr: 'باص طويل • نوافذ متتالية • مكيف سقف',
@@ -1026,7 +1085,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 5,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.86, exhaustBassDb: 6.4, midPresenceDb: 1.9, turboWhine: 0.64, idleRumble: 0.93 },
-    physics: { maxSpeedKmh: 120, accelForce: 8.8, hillClimbTorque: 89, brakeForce: 27.6, maxSteerAngle: 0.51, driftFactor: 0.4, massKg: 4580, suspensionRoll: 1.04, rollStiffness: 0.962, accelRate: 8.8, climbTorque: 89, stability: 83, turnRate: 0.76 },
+    physics: { maxSpeedKmh: 112, accelForce: 12.7, hillClimbTorque: 91, brakeForce: 34.55, maxSteerAngle: 0.51, driftFactor: 0.524, massKg: 4580, suspensionRoll: 0.904, rollStiffness: 1.106, accelRating: 50, stabilityRating: 71, brakeRating: 62, torqueRating: 91, driftRating: 40, accelRate: 12.7, climbTorque: 91, stability: 71, turnRate: 0.76 },
   },
 
   // =========================================================================
@@ -1035,6 +1094,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   {
     id: 'corolla_95_taxi',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_old_4cyl_pickup',
+    engineLabelAr: '4 سلندر 1.6L قديم',
     hornType: 'horn_car',
     nameAr: 'كورولا قديم 1995 (تاكسي إب)',
     subtitleAr: 'أصفر وأبيض • لمبة تاكسي مضيئة',
@@ -1070,11 +1131,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 14,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.16, exhaustBassDb: 1.1, midPresenceDb: 2.8, turboWhine: 0.1, idleRumble: 0.62 },
-    physics: { maxSpeedKmh: 171, accelForce: 17.6, hillClimbTorque: 74, brakeForce: 40.2, maxSteerAngle: 0.69, driftFactor: 0.82, massKg: 1110, suspensionRoll: 0.68, rollStiffness: 1.471, accelRate: 17.6, climbTorque: 74, stability: 88, turnRate: 1.18 },
+    physics: { maxSpeedKmh: 152, accelForce: 16.35, hillClimbTorque: 70, brakeForce: 38.4, maxSteerAngle: 0.69, driftFactor: 0.851, massKg: 1110, suspensionRoll: 0.721, rollStiffness: 1.387, accelRating: 72, stabilityRating: 80, brakeRating: 76, torqueRating: 70, driftRating: 78, accelRate: 16.35, climbTorque: 70, stability: 80, turnRate: 1.18 },
   },
   {
     id: 'corolla_2008',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 1.8L ناعم',
     hornType: 'horn_car',
     nameAr: 'تويوتا كورولا 2005–2012',
     subtitleAr: 'سيدان شعبية انسيابية • فضي/أبيض',
@@ -1109,11 +1172,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 11,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.12, exhaustBassDb: 1.5, midPresenceDb: 1.7, turboWhine: 0.16, idleRumble: 0.56 },
-    physics: { maxSpeedKmh: 178, accelForce: 18.2, hillClimbTorque: 78, brakeForce: 41.0, maxSteerAngle: 0.68, driftFactor: 0.83, massKg: 1235, suspensionRoll: 0.62, rollStiffness: 1.613, accelRate: 18.2, climbTorque: 78, stability: 91, turnRate: 1.17 },
+    physics: { maxSpeedKmh: 168, accelForce: 17.51, hillClimbTorque: 74, brakeForce: 40.6, maxSteerAngle: 0.68, driftFactor: 0.868, massKg: 1235, suspensionRoll: 0.643, rollStiffness: 1.555, accelRating: 79, stabilityRating: 86, brakeRating: 84, torqueRating: 74, driftRating: 80, accelRate: 17.51, climbTorque: 74, stability: 86, turnRate: 1.17 },
   },
   {
     id: 'corolla_new',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 2.0L حديث',
     hornType: 'horn_car',
     nameAr: 'تويوتا كورولا حديثة (2019+)',
     subtitleAr: 'خطوط حادة • إسطبات LED عصرية',
@@ -1149,11 +1214,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.18, exhaustBassDb: 1.9, midPresenceDb: 0.9, turboWhine: 0.3, idleRumble: 0.48 },
-    physics: { maxSpeedKmh: 185, accelForce: 19.1, hillClimbTorque: 81, brakeForce: 42.2, maxSteerAngle: 0.7, driftFactor: 0.85, massKg: 1325, suspensionRoll: 0.54, rollStiffness: 1.852, accelRate: 19.1, climbTorque: 81, stability: 94, turnRate: 1.2 },
+    physics: { maxSpeedKmh: 184, accelForce: 18.84, hillClimbTorque: 79, brakeForce: 42.25, maxSteerAngle: 0.7, driftFactor: 0.894, massKg: 1325, suspensionRoll: 0.561, rollStiffness: 1.783, accelRating: 87, stabilityRating: 92, brakeRating: 90, torqueRating: 79, driftRating: 83, accelRate: 18.84, climbTorque: 79, stability: 92, turnRate: 1.2 },
   },
   {
     id: 'camry_old',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_v6_sedan',
+    engineLabelAr: 'V6 3.0L رياضي',
     hornType: 'horn_car',
     nameAr: 'تويوتا كامري قديم (98–05)',
     subtitleAr: 'سيدان عريض وطويل كلاسيكي',
@@ -1188,11 +1255,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 9,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.02, exhaustBassDb: 3.6, midPresenceDb: 1.3, turboWhine: 0.22, idleRumble: 0.67 },
-    physics: { maxSpeedKmh: 181, accelForce: 18.5, hillClimbTorque: 83, brakeForce: 40.4, maxSteerAngle: 0.66, driftFactor: 0.84, massKg: 1465, suspensionRoll: 0.64, rollStiffness: 1.562, accelRate: 18.5, climbTorque: 83, stability: 91, turnRate: 1.13 },
+    physics: { maxSpeedKmh: 190, accelForce: 19.01, hillClimbTorque: 84, brakeForce: 40.33, maxSteerAngle: 0.66, driftFactor: 0.911, massKg: 1465, suspensionRoll: 0.638, rollStiffness: 1.567, accelRating: 88, stabilityRating: 87, brakeRating: 83, torqueRating: 84, driftRating: 85, accelRate: 19.01, climbTorque: 84, stability: 87, turnRate: 1.13 },
   },
   {
     id: 'echo_yaris',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 1.3L اقتصادي',
     hornType: 'horn_car',
     nameAr: 'تويوتا إيكو / يارس',
     subtitleAr: 'هاتشباك اقتصادية صغيرة ورشيقة',
@@ -1227,11 +1296,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 10,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.23, exhaustBassDb: 0.4, midPresenceDb: 3.1, turboWhine: 0.08, idleRumble: 0.52 },
-    physics: { maxSpeedKmh: 170, accelForce: 17.4, hillClimbTorque: 72, brakeForce: 41.2, maxSteerAngle: 0.75, driftFactor: 0.79, massKg: 995, suspensionRoll: 0.72, rollStiffness: 1.389, accelRate: 17.4, climbTorque: 72, stability: 87, turnRate: 1.26 },
+    physics: { maxSpeedKmh: 148, accelForce: 16.68, hillClimbTorque: 66, brakeForce: 40.05, maxSteerAngle: 0.75, driftFactor: 0.825, massKg: 995, suspensionRoll: 0.689, rollStiffness: 1.451, accelRating: 74, stabilityRating: 84, brakeRating: 82, torqueRating: 66, driftRating: 75, accelRate: 16.68, climbTorque: 66, stability: 84, turnRate: 1.26 },
   },
   {
     id: 'accent_old',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_old_4cyl_pickup',
+    engineLabelAr: '4 سلندر 1.5L قديم',
     hornType: 'horn_car',
     nameAr: 'هيونداي أكسنت قديم (00–08)',
     subtitleAr: 'تاكسي / خصوصي اقتصادية منتشرة',
@@ -1268,11 +1339,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 11,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.2, exhaustBassDb: 0.9, midPresenceDb: 2.5, turboWhine: 0.12, idleRumble: 0.58 },
-    physics: { maxSpeedKmh: 172, accelForce: 17.8, hillClimbTorque: 73, brakeForce: 40.0, maxSteerAngle: 0.71, driftFactor: 0.81, massKg: 1075, suspensionRoll: 0.7, rollStiffness: 1.429, accelRate: 17.8, climbTorque: 73, stability: 88, turnRate: 1.2 },
+    physics: { maxSpeedKmh: 154, accelForce: 16.85, hillClimbTorque: 69, brakeForce: 38.95, maxSteerAngle: 0.71, driftFactor: 0.842, massKg: 1075, suspensionRoll: 0.715, rollStiffness: 1.399, accelRating: 75, stabilityRating: 81, brakeRating: 78, torqueRating: 69, driftRating: 77, accelRate: 16.85, climbTorque: 69, stability: 81, turnRate: 1.2 },
   },
   {
     id: 'elantra_new',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_modern_sedan',
+    engineLabelAr: '4 سلندر 2.0L نشيط',
     hornType: 'horn_car',
     nameAr: 'هيونداي إلنترا حديثة',
     subtitleAr: 'سيدان عصرية بسقف كوبيه مائل',
@@ -1308,11 +1381,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 8,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.15, exhaustBassDb: 2.3, midPresenceDb: 1.1, turboWhine: 0.38, idleRumble: 0.46 },
-    physics: { maxSpeedKmh: 188, accelForce: 19.6, hillClimbTorque: 82, brakeForce: 42.8, maxSteerAngle: 0.7, driftFactor: 0.86, massKg: 1295, suspensionRoll: 0.52, rollStiffness: 1.923, accelRate: 19.6, climbTorque: 82, stability: 95, turnRate: 1.21 },
+    physics: { maxSpeedKmh: 188, accelForce: 19.17, hillClimbTorque: 80, brakeForce: 41.98, maxSteerAngle: 0.7, driftFactor: 0.902, massKg: 1295, suspensionRoll: 0.566, rollStiffness: 1.767, accelRating: 89, stabilityRating: 91, brakeRating: 89, torqueRating: 80, driftRating: 84, accelRate: 19.17, climbTorque: 80, stability: 91, turnRate: 1.21 },
   },
   {
     id: 'sunny_old',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_old_4cyl_pickup',
+    engineLabelAr: '4 سلندر 1.6L كلاسيكي',
     hornType: 'horn_car',
     nameAr: 'نيسان صني قديم / لانوس',
     subtitleAr: 'سيدان كلاسيكية بشبك مقسوم',
@@ -1346,7 +1421,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 9,
     specialAbility: 'sport_boost',
     audioSignature: { basePitch: 1.14, exhaustBassDb: 1.3, midPresenceDb: 3.4, turboWhine: 0.07, idleRumble: 0.64 },
-    physics: { maxSpeedKmh: 170, accelForce: 16.9, hillClimbTorque: 73, brakeForce: 39.0, maxSteerAngle: 0.68, driftFactor: 0.77, massKg: 1125, suspensionRoll: 0.73, rollStiffness: 1.37, accelRate: 16.9, climbTorque: 73, stability: 86, turnRate: 1.15 },
+    physics: { maxSpeedKmh: 150, accelForce: 16.19, hillClimbTorque: 68, brakeForce: 38.12, maxSteerAngle: 0.68, driftFactor: 0.834, massKg: 1125, suspensionRoll: 0.743, rollStiffness: 1.346, accelRating: 71, stabilityRating: 79, brakeRating: 75, torqueRating: 68, driftRating: 76, accelRate: 16.19, climbTorque: 68, stability: 79, turnRate: 1.15 },
   },
 
   // =========================================================================
@@ -1355,6 +1430,8 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
   {
     id: 'dyna_cargo',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_bus_coaster',
+    engineLabelAr: 'ديزل نقل 4.0L',
     hornType: 'horn_truck',
     nameAr: 'دينا نقل بضائع مفتوحة',
     subtitleAr: 'صندوق خشبي/حديدي وحمولة بضائع',
@@ -1390,11 +1467,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 6,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.92, exhaustBassDb: 5.6, midPresenceDb: 2.2, turboWhine: 0.48, idleRumble: 0.89 },
-    physics: { maxSpeedKmh: 98, accelForce: 7.9, hillClimbTorque: 91, brakeForce: 26.8, maxSteerAngle: 0.54, driftFactor: 0.36, massKg: 6500, suspensionRoll: 0.9, rollStiffness: 1.111, accelRate: 7.9, climbTorque: 91, stability: 82, turnRate: 0.77 },
+    physics: { maxSpeedKmh: 106, accelForce: 12.37, hillClimbTorque: 93, brakeForce: 34.0, maxSteerAngle: 0.54, driftFactor: 0.541, massKg: 6500, suspensionRoll: 0.942, rollStiffness: 1.062, accelRating: 48, stabilityRating: 64, brakeRating: 60, torqueRating: 93, driftRating: 42, accelRate: 12.37, climbTorque: 93, stability: 64, turnRate: 0.77 },
   },
   {
     id: 'water_tanker_small',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_heavy_truck_diesel',
+    engineLabelAr: 'ديزل ثقيل 6.0L',
     hornType: 'horn_truck',
     nameAr: 'وايت ماء صغير (دينا)',
     subtitleAr: 'خزان أسطواني • أحزمة تثبيت وسلّم خلفي',
@@ -1430,11 +1509,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 6,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.88, exhaustBassDb: 6.3, midPresenceDb: 1.7, turboWhine: 0.58, idleRumble: 0.92 },
-    physics: { maxSpeedKmh: 93, accelForce: 7.1, hillClimbTorque: 93, brakeForce: 25.8, maxSteerAngle: 0.52, driftFactor: 0.32, massKg: 7900, suspensionRoll: 0.93, rollStiffness: 1.075, accelRate: 7.1, climbTorque: 93, stability: 84, turnRate: 0.74 },
+    physics: { maxSpeedKmh: 98, accelForce: 11.7, hillClimbTorque: 94, brakeForce: 32.9, maxSteerAngle: 0.52, driftFactor: 0.507, massKg: 7900, suspensionRoll: 0.981, rollStiffness: 1.019, accelRating: 44, stabilityRating: 61, brakeRating: 56, torqueRating: 94, driftRating: 38, accelRate: 11.7, climbTorque: 94, stability: 61, turnRate: 0.74 },
   },
   {
     id: 'water_tanker_big',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_heavy_truck_diesel',
+    engineLabelAr: 'ديزل مرسيدس 12L تيربو',
     hornType: 'horn_truck',
     nameAr: 'وايت ماء كبير (مرسيدس بوز)',
     subtitleAr: 'بوز كلاسيكي • خزان ضخم و6 كفرات',
@@ -1471,11 +1552,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 4,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.81, exhaustBassDb: 7.5, midPresenceDb: 1.1, turboWhine: 0.84, idleRumble: 0.98 },
-    physics: { maxSpeedKmh: 86, accelForce: 5.6, hillClimbTorque: 98, brakeForce: 24.4, maxSteerAngle: 0.47, driftFactor: 0.25, massKg: 12000, suspensionRoll: 0.96, rollStiffness: 1.042, accelRate: 5.6, climbTorque: 98, stability: 88, turnRate: 0.66 },
+    physics: { maxSpeedKmh: 88, accelForce: 10.38, hillClimbTorque: 98, brakeForce: 31.25, maxSteerAngle: 0.47, driftFactor: 0.438, massKg: 12000, suspensionRoll: 1.019, rollStiffness: 0.981, accelRating: 36, stabilityRating: 58, brakeRating: 50, torqueRating: 98, driftRating: 30, accelRate: 10.38, climbTorque: 98, stability: 58, turnRate: 0.66 },
   },
   {
     id: 'dump_truck',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_heavy_truck_diesel',
+    engineLabelAr: 'ديزل قلاب 10L تيربو',
     hornType: 'horn_truck',
     nameAr: 'قلاب رمل وحجر',
     subtitleAr: 'حوض معدني مرتفع مع واقي وحمولة',
@@ -1510,11 +1593,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 4,
     specialAbility: 'heavy_air_brake',
     audioSignature: { basePitch: 0.84, exhaustBassDb: 7.0, midPresenceDb: 2.0, turboWhine: 0.74, idleRumble: 0.95 },
-    physics: { maxSpeedKmh: 88, accelForce: 6.2, hillClimbTorque: 96, brakeForce: 25.0, maxSteerAngle: 0.49, driftFactor: 0.28, massKg: 10600, suspensionRoll: 0.94, rollStiffness: 1.064, accelRate: 6.2, climbTorque: 96, stability: 86, turnRate: 0.69 },
+    physics: { maxSpeedKmh: 92, accelForce: 11.04, hillClimbTorque: 97, brakeForce: 31.8, maxSteerAngle: 0.49, driftFactor: 0.472, massKg: 10600, suspensionRoll: 0.994, rollStiffness: 1.006, accelRating: 40, stabilityRating: 60, brakeRating: 52, torqueRating: 97, driftRating: 34, accelRate: 11.04, climbTorque: 97, stability: 60, turnRate: 0.69 },
   },
   {
     id: 'ambulance_ye',
     soundProfile: 'diesel_heavy',
+    engineBank: 'bank_van_diesel',
+    engineLabelAr: 'تيربو ديزل إسعاف 3.0L',
     hornType: 'horn_bus',
     nameAr: 'سيارة إسعاف يمنية',
     subtitleAr: 'خطوط حمراء • هلال أحمر • سفتي مضيء',
@@ -1554,11 +1639,13 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 3,
     specialAbility: 'siren',
     audioSignature: { basePitch: 1.05, exhaustBassDb: 4.3, midPresenceDb: 1.4, turboWhine: 0.62, idleRumble: 0.73 },
-    physics: { maxSpeedKmh: 156, accelForce: 15.6, hillClimbTorque: 89, brakeForce: 36.2, maxSteerAngle: 0.62, driftFactor: 0.59, massKg: 2880, suspensionRoll: 0.88, rollStiffness: 1.136, accelRate: 15.6, climbTorque: 89, stability: 87, turnRate: 0.98 },
+    physics: { maxSpeedKmh: 158, accelForce: 17.68, hillClimbTorque: 88, brakeForce: 40.6, maxSteerAngle: 0.62, driftFactor: 0.739, massKg: 2880, suspensionRoll: 0.739, rollStiffness: 1.353, accelRating: 80, stabilityRating: 83, brakeRating: 84, torqueRating: 88, driftRating: 65, accelRate: 17.68, climbTorque: 88, stability: 83, turnRate: 0.98 },
   },
   {
     id: 'police_traffic',
     soundProfile: 'sedan_taxi',
+    engineBank: 'bank_v6_modern',
+    engineLabelAr: 'V6 3.5L دورية سريع',
     hornType: 'horn_car',
     nameAr: 'سيارة شرطة مرور',
     subtitleAr: 'أبيض وخط أزرق • دعامة وسفتي طوارئ',
@@ -1597,7 +1684,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     trafficWeight: 3,
     specialAbility: 'siren',
     audioSignature: { basePitch: 1.08, exhaustBassDb: 3.8, midPresenceDb: 2.1, turboWhine: 0.46, idleRumble: 0.54 },
-    physics: { maxSpeedKmh: 190, accelForce: 20.2, hillClimbTorque: 87, brakeForce: 43.5, maxSteerAngle: 0.71, driftFactor: 0.89, massKg: 1510, suspensionRoll: 0.48, rollStiffness: 2.083, accelRate: 20.2, climbTorque: 87, stability: 96, turnRate: 1.22 },
+    physics: { maxSpeedKmh: 186, accelForce: 19.34, hillClimbTorque: 86, brakeForce: 42.53, maxSteerAngle: 0.71, driftFactor: 0.937, massKg: 1510, suspensionRoll: 0.54, rollStiffness: 1.852, accelRating: 90, stabilityRating: 93, brakeRating: 91, torqueRating: 86, driftRating: 88, accelRate: 19.34, climbTorque: 86, stability: 93, turnRate: 1.22 },
   },
 ];
 

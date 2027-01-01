@@ -147,10 +147,10 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   lpCanvas.height = 128;
   const lpCtx = lpCanvas.getContext('2d')!;
   const lpGrad = lpCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  lpGrad.addColorStop(0.0, 'rgba(255, 218, 140, 0.95)');
-  lpGrad.addColorStop(0.4, 'rgba(255, 188, 92, 0.48)');
-  lpGrad.addColorStop(0.75, 'rgba(255, 160, 60, 0.14)');
-  lpGrad.addColorStop(1.0, 'rgba(255, 140, 40, 0.0)');
+  lpGrad.addColorStop(0.0, 'rgba(255, 206, 128, 0.56)');
+  lpGrad.addColorStop(0.42, 'rgba(255, 180, 92, 0.28)');
+  lpGrad.addColorStop(0.75, 'rgba(255, 154, 62, 0.10)');
+  lpGrad.addColorStop(1.0, 'rgba(255, 138, 44, 0.0)');
   lpCtx.fillStyle = lpGrad;
   lpCtx.fillRect(0, 0, 128, 128);
   const lpTex = new THREE.CanvasTexture(lpCanvas);
@@ -159,9 +159,9 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   const lampPoolMat = new THREE.MeshBasicMaterial({
     map: lpTex,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
@@ -1164,7 +1164,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       }
     }
 
-    lampPoolMat.opacity = lampLightEnergy > 24 ? 0.68 : lampLightEnergy > 8 ? 0.24 : 0.0;
+    lampPoolMat.opacity = lampLightEnergy >= 20 ? 0.34 : lampLightEnergy > 8 ? 0.16 : 0.0;
     if (lampLightEnergy <= 0.1) {
       for (const pl of lampLightPool) pl.visible = false;
       return;

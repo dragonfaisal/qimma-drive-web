@@ -62,6 +62,8 @@ export class TrafficAndEvents {
   trafficCollisionCount = 0;
   trafficReactionCount = 0;
   trafficAngryHornCount = 0;
+  trafficOvertakeCount = 0;
+  trafficLookaheadBrakeCount = 0;
   spawnSignature = '';
   weddingStartIdx = 0;
   breakdownIndices: number[] = [];
@@ -147,7 +149,6 @@ export class TrafficAndEvents {
       const vehicle = this.acquireTrafficVehicle(kind);
       this.root.add(vehicle.root);
 
-      // Slow heavy trucks vs brisk sedans
       const isHeavy = vehicle.spec.physics.massKg >= 4000;
       const variance = isHeavy ? 0.68 + Math.random() * 0.25 : 0.85 + Math.random() * 0.42;
       const spd = this.cruiseSpeedForKind(kind, variance);
@@ -159,7 +160,7 @@ export class TrafficAndEvents {
         speed: spd,
         targetSpeed: spd,
         speedVariance: variance,
-        lateral: dir === 1 ? 2.15 + (Math.random() - 0.5) * 0.35 : -2.15 + (Math.random() - 0.5) * 0.35,
+        lateral: dir === 1 ? 2.15 + (Math.random() - 0.5) * 0.25 : -2.15 + (Math.random() - 0.5) * 0.25,
         yieldTimer: 0,
         overtakeTimer: 0,
         overtakeOffset: 0,
@@ -182,7 +183,6 @@ export class TrafficAndEvents {
     const n = this.corridor.points.length;
     const startBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    // Event 1: Yemeni Wedding Convoy at randomized corridor position!
     const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe6294b, emissive: 0x701022, emissiveIntensity: 0.6 });
     const weddingStart = Math.min(n - 40, startBase + 26 + Math.floor(Math.random() * 58));
     this.weddingStartIdx = weddingStart;
@@ -224,7 +224,6 @@ export class TrafficAndEvents {
       this.placeAgent(ag);
     }
 
-    // Event 2: Broken-down cars with warning triangles at randomized positions!
     const b1 = Math.min(n - 25, startBase + 42 + Math.floor(Math.random() * 55));
     const b2 = Math.min(n - 25, Math.floor(n * (0.34 + Math.random() * 0.24)));
     this.breakdownIndices = [b1, b2];
@@ -302,10 +301,20 @@ export class TrafficAndEvents {
       ag.targetSpeed = this.cruiseSpeedForKind(slot.kind);
       ag.yieldTimer = 0;
       ag.hitStopTimer = 0;
+      ag.knockYawOffset = 0;
       ag.vehicle.root.visible = true;
       this.placeAgent(ag);
     });
     this.syncBatchedShadows();
+  }
+
+  getMaxAgentYawErrorDeg(): number {
+    let maxRad = 0;
+    for (const ag of [...this.agents, ...this.weddingCars]) {
+      const err = Math.abs(ag.knockYawOffset);
+      if (err > maxRad) maxRad = err;
+    }
+    return Number(((maxRad * 180) / Math.PI).toFixed(2));
   }
 
   getActivePoolSummary(): {
@@ -314,6 +323,9 @@ export class TrafficAndEvents {
     uniqueKinds: string[];
     trafficReactionCount: number;
     trafficAngryHornCount: number;
+    trafficOvertakeCount: number;
+    trafficLookaheadBrakeCount: number;
+    maxAgentYawErrorDeg: number;
     spawnSignature: string;
     weddingStartIdx: number;
     breakdownIndices: number[];
@@ -326,6 +338,9 @@ export class TrafficAndEvents {
       uniqueKinds: kinds,
       trafficReactionCount: this.trafficReactionCount,
       trafficAngryHornCount: this.trafficAngryHornCount,
+      trafficOvertakeCount: this.trafficOvertakeCount,
+      trafficLookaheadBrakeCount: this.trafficLookaheadBrakeCount,
+      maxAgentYawErrorDeg: this.getMaxAgentYawErrorDeg(),
       spawnSignature: this.spawnSignature,
       weddingStartIdx: this.weddingStartIdx,
       breakdownIndices: [...this.breakdownIndices],
@@ -350,8 +365,7 @@ export class TrafficAndEvents {
   }
 
   /**
-   * Reactive 2-Circle Oriented Capsule Push-Out + Glance Slide!
-   * BOTH player AND traffic car react physically (traffic shoves, twists, brakes hard, stops briefly & honks angrily!).
+   * Reactive 2-Circle Oriented Capsule Push-Out + Glance Slide (ZERO Sticking, ZERO Sideways Blocking!)
    */
   private resolveCapsulePushOut(
     player: PlayerController,
@@ -372,7 +386,7 @@ export class TrafficAndEvents {
 
     const pAxle = Math.max(1.0, player.vehicle.spec.length * 0.27);
     const oAxle = Math.max(1.0, obsHalfLen * 0.55);
-    const minDist = 2.18;
+    const minDist = 2.22;
     const minDist2 = minDist * minDist;
 
     let maxPen = 0;
@@ -415,23 +429,23 @@ export class TrafficAndEvents {
     const otherMass = dynamicAgent ? dynamicAgent.vehicle.spec.physics.massKg : 2600;
     const massRatio = THREE.MathUtils.clamp(otherMass / (playerMass + otherMass), 0.16, 0.86);
 
-    // Push player cleanly out (never stuck!)
-    const pushAmt = maxPen + 0.20;
-    player.pos.x += sepX * pushAmt * (0.55 + massRatio * 0.45);
-    player.pos.z += sepZ * pushAmt * (0.55 + massRatio * 0.45);
+    // Clean separation push-out (ZERO sticking!)
+    const pushAmt = maxPen + 0.26;
+    player.pos.x += sepX * pushAmt * (0.58 + massRatio * 0.42);
+    player.pos.z += sepZ * pushAmt * (0.58 + massRatio * 0.42);
 
     const roadRight = player.lastProjection.sample.right;
     const roadTan = player.lastProjection.sample.tangent;
     const lateralDir = sepX * roadRight.x + sepZ * roadRight.z >= 0 ? 1 : -1;
     if (Math.abs(sepX * roadRight.x + sepZ * roadRight.z) < 0.35) {
       const openSide = player.lastProjection.lateral > 0 ? -1 : 1;
-      player.pos.x += roadRight.x * openSide * 0.48;
-      player.pos.z += roadRight.z * openSide * 0.48;
-      player.yaw += openSide * -0.09;
-      player.velYaw += openSide * -0.07;
+      player.pos.x += roadRight.x * openSide * 0.52;
+      player.pos.z += roadRight.z * openSide * 0.52;
+      player.yaw += openSide * -0.08;
+      player.velYaw += openSide * -0.06;
     } else {
-      player.yaw += lateralDir * -0.06;
-      player.velYaw += lateralDir * -0.045;
+      player.yaw += lateralDir * -0.055;
+      player.velYaw += lateralDir * -0.04;
     }
 
     const otherSpeed = dynamicAgent ? dynamicAgent.speed * (dynamicAgent.direction === 1 ? 1 : -1) : 0;
@@ -451,30 +465,47 @@ export class TrafficAndEvents {
     }
     player.syncPostCollision();
 
-    // =========================================================================
-    // REACTIVE TRAFFIC VEHICLE PHYSICS (shoves forward/sideways, slams brakes,
-    // pauses momentarily & honks an angry horn!)
-    // =========================================================================
+    // Reactive traffic bump — strictly aligned within ±0.20 rad (NEVER turns sideways across road!)
     if (dynamicAgent) {
       this.trafficReactionCount++;
-      const impulseToOther = (1.0 - massRatio) * Math.max(2.8, Math.min(14.0, relSpeedKmh * 0.16));
+      const impulseToOther = (1.0 - massRatio) * Math.max(2.6, Math.min(13.0, relSpeedKmh * 0.15));
       const fwdDot = (-sepX) * roadTan.x + (-sepZ) * roadTan.z;
-      dynamicAgent.knockSplineVel = THREE.MathUtils.clamp(fwdDot * impulseToOther * 0.55, -2.5, 3.2);
-      dynamicAgent.knockLatVel = -lateralDir * Math.min(5.2, 1.8 + impulseToOther * 0.42);
-      dynamicAgent.knockYawOffset = THREE.MathUtils.clamp(-lateralDir * 0.24 * (1 - massRatio + 0.3), -0.32, 0.32);
-      dynamicAgent.hitStopTimer = 2.3;
-      dynamicAgent.yieldTimer = 3.8;
-      dynamicAgent.speed = Math.min(dynamicAgent.speed * 0.25, 2.2);
+      dynamicAgent.knockSplineVel = THREE.MathUtils.clamp(fwdDot * impulseToOther * 0.50, -2.2, 3.0);
+      dynamicAgent.knockLatVel = -lateralDir * Math.min(3.8, 1.4 + impulseToOther * 0.34);
+      dynamicAgent.knockYawOffset = THREE.MathUtils.clamp(-lateralDir * 0.15 * (1 - massRatio + 0.3), -0.20, 0.20);
+      dynamicAgent.hitStopTimer = 1.9;
+      dynamicAgent.yieldTimer = 3.6;
+      dynamicAgent.speed = Math.min(dynamicAgent.speed * 0.28, 2.2);
       dynamicAgent.vehicle.brakeLightMat.emissiveIntensity = 4.6;
 
       if (dynamicAgent.honkCooldown <= 0) {
-        dynamicAgent.honkCooldown = 3.2;
+        dynamicAgent.honkCooldown = 3.0;
         this.trafficAngryHornCount++;
         this.onTrafficAngryHorn?.(dynamicAgent.vehicle.spec.hornType);
       }
       this.placeAgent(dynamicAgent);
     }
 
+    return true;
+  }
+
+  private isLaneClearForOvertake(
+    ag: TrafficAgent,
+    targetLat: number,
+    player: PlayerController
+  ): boolean {
+    const checkWindowIdx = 32 / 6.5; // 32m clear safety gap in adjacent lane!
+    const playerIdx = player.roadIndex;
+    const playerLat = player.lastProjection.lateral;
+    if (Math.abs(playerIdx - ag.splineIdx) < checkWindowIdx && Math.abs(playerLat - targetLat) < 2.3) {
+      return false;
+    }
+    for (const o of this.agents) {
+      if (o === ag) continue;
+      if (Math.abs(o.splineIdx - ag.splineIdx) < checkWindowIdx && Math.abs(o.lateral - targetLat) < 2.3) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -511,12 +542,11 @@ export class TrafficAndEvents {
     this.hazardTimer += cdt;
     const hazardBlink = Math.sin(this.hazardTimer * 9) > 0;
 
-    // Emergency siren clears traffic automatically!
     if (player.specialActive && player.vehicle.spec.specialAbility === 'siren') {
       this.onEmergencySiren(player.pos);
     }
 
-    // 1. Update Dynamic Random Traffic Pool
+    // 1. Update Smart Traffic Pool (28m Forward Lookahead + Brake Lights + Angry Horn + Clear-Lane Overtaking!)
     for (const ag of this.agents) {
       if (ag.honkCooldown > 0) ag.honkCooldown -= cdt;
 
@@ -541,6 +571,8 @@ export class TrafficAndEvents {
             ag.targetSpeed = this.cruiseSpeedForKind(ag.vehicle.kind, ag.speedVariance);
             ag.speed = ag.targetSpeed;
             ag.yieldTimer = 0;
+            ag.overtakeTimer = 0;
+            ag.overtakeOffset = 0;
             ag.hitStopTimer = 0;
             ag.knockSplineVel = 0;
             ag.knockLatVel = 0;
@@ -555,61 +587,94 @@ export class TrafficAndEvents {
       const sampleHere = this.corridor.sampleAtIndex(ag.splineIdx);
       const roadW = sampleHere.width;
       const maxSafe = Math.max(1.8, roadW * 0.5 - 1.25);
-      const baseLat = Math.min(2.15, maxSafe - 0.25) * ag.direction;
+      const baseLat = Math.min(2.15, maxSafe - 0.20) * ag.direction;
 
-      // Apply decaying post-collision shove/knockback physics!
-      if (Math.abs(ag.knockSplineVel) > 0.02 || Math.abs(ag.knockLatVel) > 0.02 || Math.abs(ag.knockYawOffset) > 0.005) {
+      // Post-collision knockback decays cleanly & stays strictly within ±0.20 rad (NEVER sideways!)
+      if (Math.abs(ag.knockSplineVel) > 0.02 || Math.abs(ag.knockLatVel) > 0.02 || Math.abs(ag.knockYawOffset) > 0.004) {
         ag.splineIdx = THREE.MathUtils.clamp(ag.splineIdx + ag.knockSplineVel * cdt, 4, maxIdx);
         ag.lateral = THREE.MathUtils.clamp(ag.lateral + ag.knockLatVel * cdt, -maxSafe, maxSafe);
-        ag.knockSplineVel *= Math.max(0, 1 - cdt * 4.5);
-        ag.knockLatVel *= Math.max(0, 1 - cdt * 4.8);
-        ag.knockYawOffset = THREE.MathUtils.lerp(ag.knockYawOffset, 0, Math.min(1, cdt * 2.6));
+        ag.knockSplineVel *= Math.max(0, 1 - cdt * 4.8);
+        ag.knockLatVel *= Math.max(0, 1 - cdt * 5.2);
+        ag.knockYawOffset = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(ag.knockYawOffset, 0, Math.min(1, cdt * 3.8)),
+          -0.20,
+          0.20
+        );
       }
 
       let desired = ag.targetSpeed;
-      // Heavy trucks visibly slow down on Ba'dan uphill climbs!
       if (ag.vehicle.spec.physics.massKg >= 4000 && sampleHere.pitch * ag.direction > 0.03) {
         desired *= 0.62;
       }
 
       let brakingHard = false;
 
-      // Post-collision reactive brake & pause!
       if (ag.hitStopTimer > 0) {
         ag.hitStopTimer -= cdt;
         desired = 0;
         brakingHard = true;
       } else {
-        // Safe spacing + occasional dynamic lane-change/overtake of slow vehicles ahead!
+        // 28m Forward Lookahead Sensor across same-lane agents!
+        const sensorIdx = 28.0 / 6.5; // 28m forward reach
         for (const other of this.agents) {
           if (other === ag || other.direction !== ag.direction) continue;
-          const ahead = (other.splineIdx - ag.splineIdx) * ag.direction;
-          if (ahead > 0 && ahead < 5.2) {
-            if (ahead < 2.6) {
+          const aheadIdx = (other.splineIdx - ag.splineIdx) * ag.direction;
+          const aheadM = aheadIdx * 6.5;
+          const latGap = Math.abs(other.lateral - ag.lateral);
+          if (aheadM > 0 && aheadIdx < sensorIdx && latGap < 2.2) {
+            if (aheadM < 11.5) {
               desired = 0;
               brakingHard = true;
+              this.trafficLookaheadBrakeCount++;
             } else {
-              desired = Math.min(desired, other.speed * 0.85);
-              // Brisk lighter cars occasionally initiate a quick overtake shift when clear!
-              if (ag.overtakeTimer <= 0 && ag.vehicle.spec.physics.massKg < 2500 && other.speed < ag.targetSpeed * 0.78 && Math.random() < 0.04) {
-                ag.overtakeTimer = 3.2;
-                ag.overtakeOffset = -1.6 * ag.direction;
+              const slowFactor = THREE.MathUtils.clamp((aheadM - 10) / 18, 0.25, 0.92);
+              desired = Math.min(desired, Math.max(0, other.speed * slowFactor));
+              if (desired < ag.speed - 0.8) {
+                brakingHard = true;
+                this.trafficLookaheadBrakeCount++;
+              }
+            }
+            // Smart Overtaking: check clear adjacent lane (32m gap) to pass slower car cleanly!
+            if (ag.overtakeTimer <= 0 && other.speed < ag.targetSpeed * 0.86) {
+              const passLat = THREE.MathUtils.clamp(-baseLat * 0.85, -maxSafe, maxSafe);
+              if (this.isLaneClearForOvertake(ag, passLat, player)) {
+                ag.overtakeTimer = 3.6;
+                ag.overtakeOffset = passLat - baseLat;
+                this.trafficOvertakeCount++;
               }
             }
           }
         }
 
-        // Player cut-off detection: traffic brakes & honks angrily if player cuts right in front!
-        if (distPlayer < 16) {
-          const toPlayer = new THREE.Vector3().subVectors(player.pos, ag.vehicle.root.position).normalize();
-          const fwd = sampleHere.tangent.clone().multiplyScalar(ag.direction);
-          if (fwd.dot(toPlayer) > 0.68) {
+        // 28m Forward Lookahead Sensor for Player Vehicle (brakes + bright brake lights + angry horn on cut-in + overtake!)
+        const playerAheadM = (player.roadIndex - ag.splineIdx) * ag.direction * 6.5;
+        const playerLatGap = Math.abs(player.lastProjection.lateral - ag.lateral);
+        if (playerAheadM > 1.5 && playerAheadM < 28.0 && playerLatGap < 2.35) {
+          if (playerAheadM < 13.0) {
             desired = 0;
             brakingHard = true;
-            if (distPlayer < 12 && ag.honkCooldown <= 0 && Math.random() < 0.12) {
-              ag.honkCooldown = 4.5;
+            this.trafficLookaheadBrakeCount++;
+            if (ag.honkCooldown <= 0) {
+              ag.honkCooldown = 3.8;
               this.trafficAngryHornCount++;
               this.onTrafficAngryHorn?.(ag.vehicle.spec.hornType);
+            }
+          } else {
+            const pSpdAlong = player.speed * (ag.direction === 1 ? 1 : -1);
+            const matchSpd = Math.max(0, pSpdAlong * 0.85);
+            if (matchSpd < desired) {
+              desired = matchSpd;
+              brakingHard = true;
+              this.trafficLookaheadBrakeCount++;
+            }
+          }
+          // Smart overtake around a slow/stopped player if adjacent lane is clear!
+          if (ag.overtakeTimer <= 0 && player.getSpeedKmh() < 26) {
+            const passLat = THREE.MathUtils.clamp(-baseLat * 0.85, -maxSafe, maxSafe);
+            if (this.isLaneClearForOvertake(ag, passLat, player)) {
+              ag.overtakeTimer = 3.8;
+              ag.overtakeOffset = passLat - baseLat;
+              this.trafficOvertakeCount++;
             }
           }
         }
@@ -624,16 +689,16 @@ export class TrafficAndEvents {
         ag.yieldTimer -= cdt;
         ag.lateral = THREE.MathUtils.lerp(
           ag.lateral,
-          THREE.MathUtils.clamp(baseLat + 0.95 * ag.direction, -maxSafe, maxSafe),
+          THREE.MathUtils.clamp(baseLat + 0.90 * ag.direction, -maxSafe, maxSafe),
           cdt * 3.0
         );
         desired *= 0.68;
       } else {
         const targetLat = THREE.MathUtils.clamp(baseLat + ag.overtakeOffset, -maxSafe, maxSafe);
-        ag.lateral = THREE.MathUtils.lerp(ag.lateral, targetLat, cdt * 2.2);
+        ag.lateral = THREE.MathUtils.lerp(ag.lateral, targetLat, cdt * 2.6);
       }
 
-      ag.speed = THREE.MathUtils.lerp(ag.speed, desired, Math.min(1, cdt * (brakingHard ? 9.0 : 4.5)));
+      ag.speed = THREE.MathUtils.lerp(ag.speed, desired, Math.min(1, cdt * (brakingHard ? 9.5 : 4.5)));
       ag.splineIdx += ((ag.speed * cdt) / 6.5) * ag.direction;
       if (ag.splineIdx >= maxIdx) {
         ag.splineIdx = maxIdx - 1.2;
@@ -661,6 +726,11 @@ export class TrafficAndEvents {
       } else {
         wc.speed = THREE.MathUtils.lerp(wc.speed, wc.targetSpeed, Math.min(1, cdt * 3));
       }
+      wc.knockYawOffset = THREE.MathUtils.clamp(
+        THREE.MathUtils.lerp(wc.knockYawOffset, 0, Math.min(1, cdt * 3.8)),
+        -0.20,
+        0.20
+      );
       wc.splineIdx += (wc.speed * cdt) / 6.5;
       if (wc.splineIdx >= maxIdx) wc.splineIdx = 8;
       const wRad = Math.max(0.28, wc.vehicle.spec.wheelRadius);
@@ -683,6 +753,7 @@ export class TrafficAndEvents {
     const s = this.corridor.sampleAtIndex(ag.splineIdx);
     const pos = s.pos.clone().addScaledVector(s.right, ag.lateral);
     const baseYaw = Math.atan2(-s.tangent.x * ag.direction, -s.tangent.z * ag.direction);
+    ag.knockYawOffset = THREE.MathUtils.clamp(ag.knockYawOffset, -0.20, 0.20);
     ag.vehicle.root.position.set(pos.x, pos.y + 0.02, pos.z);
     ag.vehicle.root.rotation.order = 'YXZ';
     ag.vehicle.root.rotation.set(s.pitch * ag.direction, baseYaw + ag.knockYawOffset, 0);

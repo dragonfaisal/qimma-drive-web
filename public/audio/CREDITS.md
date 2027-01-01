@@ -37,3 +37,19 @@ Built by [`tools/sound_samples.py`](../../../tools/sound_samples.py) (`fetch`, t
 | `ambience/leaves.ogg` | [wind in trees 4-5 bft 160929_0993.wav](https://freesound.org/s/361216/) (10-60 s) | klankbeeld | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | a seamless loop (ends cross-faded 0.5 s) |
 
 Levels are not the recordings': each sound plays at the level its model gives (CNOSSOS-EU band levels for engines, regulation or measured levels for horns, footsteps, rain and the rest; see [sound_credits.md](../sound_credits.md)).
+
+## Additional v8.5-web Open-Source Real-Recorded Engine Banks (7 New Banks -> 10 Distinct Banks Total)
+
+| File | Bank ID | Source (GitHub Open-Source Racing / Sim Repos) | Licence |
+|---|---|---|---|
+| `engines/v8_luxury.mp3` | `bank_v8_luxury` | [Speed Dreams 2 `fordgt2.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/fordgt2.wav) | GPL-2.0+ |
+| `engines/shas_classic.mp3` | `bank_shas_classic` | [Speed Dreams 2 `ford1b.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/ford1b.wav) | GPL-2.0+ |
+| `engines/v6_modern.mp3` | `bank_v6_modern` | [Speed Dreams 2 `nsxnew.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/nsxnew.wav) | GPL-2.0+ |
+| `engines/old_4cyl_pickup.mp3` | `bank_old_4cyl_pickup` | [Speed Dreams 2 `corolla1400hi2.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/corolla1400hi2.wav) | GPL-2.0+ |
+| `engines/v6_sedan.mp3` | `bank_v6_sedan` | [Speed Dreams 2 `impreza2002_engine.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/impreza2002_engine.wav) | GPL-2.0+ |
+| `engines/bus_coaster.mp3` | `bank_bus_coaster` | [Stunt Rally `engine3.wav`](https://raw.githubusercontent.com/stuntrally/stuntrally/master/data/sounds/engines/engine3.wav) | GPL-3.0 |
+| `engines/heavy_truck_idle.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_idle.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_idle.wav) | GPL-3.0 |
+| `engines/heavy_truck_mid.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_medium.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_medium.wav) | GPL-3.0 |
+| `engines/heavy_truck_high.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_high.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_high.wav) | GPL-3.0 |
+| `events/air_brake.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_air.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_air.wav) | GPL-3.0 |
+

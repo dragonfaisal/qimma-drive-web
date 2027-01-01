@@ -103,6 +103,7 @@ export class PlayerController {
   onImpact?: (speedKmh: number) => void;
   onRepair?: (msg: string) => void;
   onSpecialChange?: (active: boolean, ability: string) => void;
+  onAirBrake?: () => void;
 
   constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'shas_new') {
     const validKind: VehicleKind = VEHICLE_MAP[initialKind] ? initialKind : 'shas_new';
@@ -240,20 +241,20 @@ export class PlayerController {
   setHeadlights(on: boolean, strongNight: boolean): void {
     this.lastHeadlightsOn = on;
     this.lastStrongNight = strongNight;
-    this.vehicle.headlightMat.emissiveIntensity = on ? (strongNight ? 4.4 : 2.0) : 0.55;
-    // Powerful real dual SpotLights at night (95 intensity, 108m reach!)
-    const spotIntensity = on ? (strongNight ? 95 : 14) : 0;
+    this.vehicle.headlightMat.emissiveIntensity = on ? (strongNight ? 3.2 : 1.6) : 0.45;
+    // Calibrated Dual SpotLights at night (25 intensity — crisp road & yellow lines, ZERO white blowout!)
+    const spotIntensity = on ? (strongNight ? 25 : 8) : 0;
     if (this.vehicle.spotLight) this.vehicle.spotLight.intensity = spotIntensity;
     if (this.vehicle.spotLightL) this.vehicle.spotLightL.intensity = spotIntensity;
     if (this.vehicle.beamGroup) {
-      // Show ground-projected headlight & taillight asphalt pools at night (and lightly in rain/sunset)
-      this.vehicle.beamGroup.visible = on && (strongNight || this.lastHeadlightsOn);
+      this.vehicle.beamGroup.visible = on;
     }
     if (this.vehicle.headlightPoolMat) {
-      this.vehicle.headlightPoolMat.opacity = on ? (strongNight ? 0.84 : 0.16) : 0.0;
+      // Ultra-soft normal-blended warm asphalt sheen (never clips to white!)
+      this.vehicle.headlightPoolMat.opacity = on ? (strongNight ? 0.24 : 0.05) : 0.0;
     }
     if (this.vehicle.taillightPoolMat) {
-      this.vehicle.taillightPoolMat.opacity = on ? (strongNight ? 0.48 : 0.10) : 0.0;
+      this.vehicle.taillightPoolMat.opacity = on ? (strongNight ? 0.36 : 0.08) : 0.0;
     }
   }
 
@@ -405,6 +406,9 @@ export class PlayerController {
         hardBrakeSlip = speedKmhBefore >= 65 ? 0.72 : 0;
       } else if (this.speed >= -0.05) {
         if (this.brakingFromForward && this.brakeStoppedHoldSec < 0.35) {
+          if (this.brakeStoppedHoldSec === 0) {
+            this.onAirBrake?.();
+          }
           this.speed = 0;
           this.brakeStoppedHoldSec += cdt;
           accelFeel = -0.25;
@@ -446,69 +450,72 @@ export class PlayerController {
     }
 
     // =========================================================================
-    // 3. SMOOTH DAMPED STEERING & DRIFT RECOVERY (ZERO SNAP-BACK "كت"!)
+    // 3. SEPARATED NORMAL CORNERING (HIGH GRIP BY STABILITY) vs HANDBRAKE DRIFT!
     // =========================================================================
-    const speedRatio = Math.min(1, speedKmh / Math.max(100, phys.maxSpeedKmh));
-    const dynamicMaxSteer = THREE.MathUtils.lerp(phys.maxSteerAngle, phys.maxSteerAngle * 0.56, speedRatio * 0.82);
-    const steerLerp = Math.abs(input.steer) > 0.05 ? 9.8 : 8.2;
+    const speedRatio = Math.min(1, speedKmh / Math.max(92, phys.maxSpeedKmh));
+    const stabNorm = THREE.MathUtils.clamp((phys.stabilityRating ?? phys.stability) / 100, 0.5, 1.0);
+    const highSpdSteerFactor = THREE.MathUtils.lerp(0.42, 0.50, stabNorm);
+    const dynamicMaxSteer = THREE.MathUtils.lerp(phys.maxSteerAngle, phys.maxSteerAngle * highSpdSteerFactor, speedRatio * 0.86);
+    const steerLerp = Math.abs(input.steer) > 0.05 ? 10.2 : 8.8;
     this.steerAngle = THREE.MathUtils.lerp(
       this.steerAngle,
       input.steer * dynamicMaxSteer,
       Math.min(1, cdt * steerLerp)
     );
 
-    const turnGain = Math.min(1, Math.abs(this.speed) / 3.4);
+    const turnGain = Math.min(1, Math.abs(this.speed) / 3.2);
     const dirSign = this.speed >= 0 ? 1 : -1;
 
     const handbrakeActive = input.handbrake && this.speed > 5.5;
 
     // Smooth Rear Grip Recovery State:
-    // Drops cleanly on handbrake pull; recovers GRADUALLY over ~0.85 seconds on release (NEVER snaps back!)
+    // Drops cleanly on handbrake pull; recovers GRADUALLY over ~0.85s on release (ZERO snap-back "كت"!)
     if (handbrakeActive) {
       this.rearGripState = Math.max(0.0, this.rearGripState - cdt * 4.8);
     } else {
-      // 1.15/s recovery rate => takes ~0.87 seconds from 0.0 -> 1.0 (zero harsh snap-back!)
       this.rearGripState = Math.min(1.0, this.rearGripState + cdt * 1.15);
     }
 
     const driftInfluence = 1.0 - this.rearGripState;
-    const driftBoost = 1.0 + driftInfluence * 0.65 * phys.driftFactor;
+    const driftBoost = 1.0 + driftInfluence * 0.62 * phys.driftFactor;
 
-    // Damped Angular Velocity (inertia prevents harsh instant yaw cuts on button release!)
-    const targetYawVel = this.steerAngle * (2.65 * phys.turnRate) * driftBoost * turnGain * dirSign;
-    const yawDampRate = Math.abs(input.steer) > 0.05 ? 9.2 : (3.6 + this.rearGripState * 4.6);
+    // Damped Angular Velocity (planted normal cornering + silky inertia during drift!)
+    const targetYawVel = this.steerAngle * (2.55 * phys.turnRate) * driftBoost * turnGain * dirSign;
+    const yawDampRate = Math.abs(input.steer) > 0.05 ? 9.8 : (3.8 + this.rearGripState * 5.4);
     this.yawAngVel = THREE.MathUtils.lerp(this.yawAngVel, targetYawVel, Math.min(1, cdt * yawDampRate));
     this.yaw = wrapAngle(this.yaw + this.yawAngVel * cdt);
 
-    // Smooth Velocity-vs-Heading Rear Slip Physics
+    // Separated Lateral Grip vs Handbrake Drift Physics
     if (Math.abs(this.speed) < 2.5 || this.speed < 0) {
       this.velYaw = this.yaw;
       this.rearGripState = 1.0;
     } else {
       let slip = wrapAngle(this.yaw - this.velYaw);
 
-      // Kick tail smoothly into 16°-30° drift angle while handbrake + steering are held
+      // Handbrake Drift: controlled 18°-30° rear tail-out scaled by driftRating/driftFactor!
       if (handbrakeActive && Math.abs(input.steer) > 0.1) {
-        const targetSlip = Math.sign(input.steer) * THREE.MathUtils.lerp(0.28, 0.52, phys.driftFactor);
+        const targetSlip = Math.sign(input.steer) * THREE.MathUtils.lerp(0.31, 0.52, phys.driftFactor);
         const desiredVelYaw = wrapAngle(this.yaw - targetSlip);
         const kickDiff = wrapAngle(desiredVelYaw - this.velYaw);
-        this.velYaw = wrapAngle(this.velYaw + kickDiff * Math.min(1, cdt * 3.8));
+        this.velYaw = wrapAngle(this.velYaw + kickDiff * Math.min(1, cdt * 4.0));
         slip = wrapAngle(this.yaw - this.velYaw);
       }
 
-      // Quadratic ease-in grip recovery: stays silky for the first 0.5s after release, then settles seamlessly!
-      const normalGrip = 6.6 + phys.stability * 0.032;
-      const driftGrip = THREE.MathUtils.lerp(3.0, 1.45, phys.driftFactor);
+      // Normal cornering has STRONG lateral grip (scaled by stabilityRating) so the car carves curves
+      // cleanly without sliding outward into sidewalks or parasols!
+      const normalGrip = 13.0 + stabNorm * 10.0;
+      const driftGrip = THREE.MathUtils.lerp(3.1, 1.45, phys.driftFactor);
       const gripEase = this.rearGripState * this.rearGripState;
       const gripRate = THREE.MathUtils.lerp(driftGrip, normalGrip, gripEase);
 
-      // Clamp maximum per-frame slip correction to avoid any sudden angular "snap"
-      const maxVelStep = cdt * (2.6 + gripEase * 3.0);
+      // Tight planted tracking when NOT recovering from drift; silky gradual settle during drift exit!
+      const inPureNormalGrip = !handbrakeActive && this.rearGripState >= 0.96 && Math.abs(slip) < 0.14;
+      const maxVelStep = inPureNormalGrip ? cdt * 9.5 : cdt * (2.5 + gripEase * 2.9);
       const velStep = THREE.MathUtils.clamp(slip * Math.min(1, cdt * gripRate), -maxVelStep, maxVelStep);
       this.velYaw = wrapAngle(this.velYaw + velStep);
 
-      // Soft Counter-Steer Assist (caps extreme slip gracefully without sudden jump)
-      const maxSlipRad = THREE.MathUtils.degToRad(32.5);
+      // Soft Counter-Steer Assist (caps extreme slip gracefully at 31.5° without sudden jump)
+      const maxSlipRad = THREE.MathUtils.degToRad(31.5);
       const postSlip = wrapAngle(this.yaw - this.velYaw);
       if (Math.abs(postSlip) > maxSlipRad) {
         const excess = Math.abs(postSlip) - maxSlipRad;
@@ -549,13 +556,13 @@ export class PlayerController {
     let fz = -Math.cos(this.yaw);
 
     // =========================================================================
-    // 4. REALISTIC GUARDRAIL COLLISION + PUSH-OUT + WALL-SLIDING (ZERO STUCK!)
+    // 4. TIGHT CLEAN CURB & BUILDING BOUNDARY (ZERO PARASOL PENETRATION / ZERO STICKING!)
     // =========================================================================
-    const maxLat = proj.sample.width * 0.5 + 1.35;
+    const maxLat = proj.sample.width * 0.5 + 0.65;
     if (Math.abs(proj.lateral) > maxLat) {
       this.wallSlideCount++;
       const wallSign = Math.sign(proj.lateral);
-      const safeLat = wallSign * (maxLat - 0.12);
+      const safeLat = wallSign * (maxLat - 0.18);
       this.pos.x = proj.sample.pos.x + proj.sample.right.x * safeLat;
       this.pos.z = proj.sample.pos.z + proj.sample.right.z * safeLat;
 
@@ -566,15 +573,15 @@ export class PlayerController {
       );
       const dYaw = wrapAngle(targetYaw - this.yaw);
       const dVelYaw = wrapAngle(targetYaw - this.velYaw);
-      this.yaw = wrapAngle(this.yaw + THREE.MathUtils.clamp(dYaw, -0.22, 0.22) * Math.min(1, cdt * 7.5));
-      this.velYaw = wrapAngle(this.velYaw + THREE.MathUtils.clamp(dVelYaw, -0.18, 0.18) * Math.min(1, cdt * 7.5));
-      this.yawAngVel *= 0.65;
+      this.yaw = wrapAngle(this.yaw + THREE.MathUtils.clamp(dYaw, -0.24, 0.24) * Math.min(1, cdt * 9.0));
+      this.velYaw = wrapAngle(this.velYaw + THREE.MathUtils.clamp(dVelYaw, -0.20, 0.20) * Math.min(1, cdt * 9.0));
+      this.yawAngVel *= 0.55;
       fx = -Math.sin(this.yaw);
       fz = -Math.cos(this.yaw);
 
       const kmhHit = this.getSpeedKmh();
       const nowMs = performance.now();
-      if (kmhHit > 14 && nowMs - this.lastWallImpactAt > 360) {
+      if (kmhHit > 11 && nowMs - this.lastWallImpactAt > 340) {
         this.lastWallImpactAt = nowMs;
         const rx = Math.cos(this.yaw);
         const rz = -Math.sin(this.yaw);
@@ -586,9 +593,9 @@ export class PlayerController {
         const massDamp = THREE.MathUtils.clamp(2200 / phys.massKg, 0.55, 1.35);
         const dmg = THREE.MathUtils.clamp((kmhHit / 18) * massDamp, 1.2, 16);
         this.registerCollisionImpact(kmhHit, this._impactPos, dmg);
-        this.speed *= THREE.MathUtils.clamp(0.92 - kmhHit / 420, 0.72, 0.92);
-      } else if (kmhHit > 6) {
-        this.speed *= 0.96;
+        this.speed *= THREE.MathUtils.clamp(0.90 - kmhHit / 420, 0.70, 0.90);
+      } else if (kmhHit > 5) {
+        this.speed *= 0.95;
       }
     }
 
@@ -668,7 +675,7 @@ export class PlayerController {
     const brakingVisual = brakePressed || input.handbrake;
     this.vehicle.brakeLightMat.emissiveIntensity = brakingVisual ? 4.6 : 0.48;
     if (this.vehicle.taillightPoolMat && this.lastHeadlightsOn) {
-      const targetTailOp = this.lastStrongNight ? (brakingVisual ? 0.90 : 0.48) : (brakingVisual ? 0.32 : 0.10);
+      const targetTailOp = this.lastStrongNight ? (brakingVisual ? 0.64 : 0.36) : (brakingVisual ? 0.24 : 0.08);
       this.vehicle.taillightPoolMat.opacity = THREE.MathUtils.lerp(this.vehicle.taillightPoolMat.opacity, targetTailOp, Math.min(1, cdt * 12));
     }
     this.vehicle.setWheelTransform(this.wheelSpin, this.steerAngle * 0.76);
@@ -725,7 +732,7 @@ export class PlayerController {
     const proj = this.corridor.projectXZ(this.pos.x, this.pos.z, this.roadIndex);
     this.lastProjection = proj;
     this.roadIndex = proj.sample.index;
-    const maxLat = proj.sample.width * 0.5 + 1.3;
+    const maxLat = proj.sample.width * 0.5 + 0.65;
     if (Math.abs(proj.lateral) > maxLat) {
       const clamped = Math.sign(proj.lateral) * maxLat;
       this.pos.x = proj.sample.pos.x + proj.sample.right.x * clamped;

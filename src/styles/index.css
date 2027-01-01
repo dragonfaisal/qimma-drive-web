@@ -647,7 +647,7 @@ body,
 
 .garage-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(252px, 1fr));
   gap: 8px;
 }
 
@@ -700,8 +700,9 @@ body,
 
 .car-badges {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 10px;
 }
 
@@ -728,6 +729,12 @@ body,
   color: #8df2bc;
 }
 
+.era-badge.engine-badge {
+  background: rgba(240, 185, 75, 0.18);
+  border: 1px solid rgba(240, 185, 75, 0.35);
+  color: #ffd982;
+}
+
 .car-sub {
   font-size: 11px;
   color: var(--text-muted);
@@ -735,19 +742,26 @@ body,
 }
 
 .car-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 9px;
+  margin-top: 3px;
 }
 
 .car-stat-row {
   display: grid;
-  grid-template-columns: 44px 1fr 32px;
+  grid-template-columns: 38px 1fr 24px;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-size: 10px;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.car-stat-row .stat-val {
+  text-align: left;
+  font-weight: 800;
+  color: #e8eef6;
 }
 
 .stat-bar {
@@ -761,6 +775,30 @@ body,
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #32c272, #f0b94b);
+}
+
+.stat-bar-fill.stat-speed {
+  background: linear-gradient(90deg, #2fb8f0, #66e0ff);
+}
+
+.stat-bar-fill.stat-accel {
+  background: linear-gradient(90deg, #f09538, #ffd066);
+}
+
+.stat-bar-fill.stat-stab {
+  background: linear-gradient(90deg, #2cc878, #7cf0b0);
+}
+
+.stat-bar-fill.stat-brake {
+  background: linear-gradient(90deg, #eb5646, #ff927a);
+}
+
+.stat-bar-fill.stat-torque {
+  background: linear-gradient(90deg, #c77dff, #f2b5ff);
+}
+
+.stat-bar-fill.stat-drift {
+  background: linear-gradient(90deg, #f2c94c, #ff8f3f);
 }
 
 /* AUDIO MIXER MODAL (v6-web Sprint D) */

@@ -149,15 +149,15 @@ export class WeatherSystem {
       this.skyMat.uniforms.sunColor.value.setHex(0xc8dcff);
       this.skyMat.uniforms.sunIntensity.value = 0.52;
       this.scene.fog = new THREE.FogExp2(0x0d1526, 0.0021);
-      this.hemiLight.color.setHex(0x466094);
-      this.hemiLight.groundColor.setHex(0x0d1614);
-      this.hemiLight.intensity = 0.34;
+      this.hemiLight.color.setHex(0x4a6499);
+      this.hemiLight.groundColor.setHex(0x0f1816);
+      this.hemiLight.intensity = 0.38;
       this.sunLight.color.setHex(0x7c9ad8);
-      this.sunLight.intensity = 0.32;
+      this.sunLight.intensity = 0.30;
       this.sunLight.position.set(-90, 95, 80);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 2.2));
-      world.lampBulbMat.emissiveIntensity = 4.4;
-      this.lampLightEnergy = 42;
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.85));
+      world.lampBulbMat.emissiveIntensity = 3.2;
+      this.lampLightEnergy = 24;
       player.setHeadlights(true, true);
     } else if (id === 'morning') {
       this.skyMat.uniforms.topColor.value.setHex(0x236ec8);

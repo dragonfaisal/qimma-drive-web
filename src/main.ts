@@ -219,9 +219,10 @@ let activeGarageCat: 'all' | VehicleCategory = 'all';
 function selectPlayerVehicle(kind: VehicleKind): void {
   player.setVehicle(kind, scene);
   audio.setVehicleAudio(
-    player.vehicle.spec.soundProfile,
+    player.vehicle.spec.engineBank,
     player.vehicle.spec.hornType,
-    player.vehicle.spec.audioSignature
+    player.vehicle.spec.audioSignature,
+    player.vehicle.spec.soundProfile
   );
   syncSpecialButton();
   try {
@@ -253,10 +254,12 @@ function renderGarageList(): void {
     for (const item of items) {
       const card = document.createElement('button');
       card.type = 'button';
+      card.dataset.vehicleId = item.id;
       card.className = 'car-card' + (item.id === currentKind ? ' is-selected' : '');
       const hexStr = '#' + item.defaultPaint.toString(16).padStart(6, '0');
       const eraClass = item.era === 'قديم' ? 'era-old' : item.era === 'متوسط' ? 'era-mid' : 'era-new';
-      const spdPct = Math.min(100, Math.round((item.physics.maxSpeedKmh / 185) * 100));
+      const p = item.physics;
+      const spdPct = Math.min(100, Math.round((p.maxSpeedKmh / 200) * 100));
 
       card.innerHTML = `
         <div class="car-card-top">
@@ -265,13 +268,16 @@ function renderGarageList(): void {
         </div>
         <div class="car-badges">
           <span class="era-badge ${eraClass}">${item.era}</span>
-          <span class="era-badge">${item.wheelCount} كفرات</span>
+          <span class="era-badge engine-badge">🔧 ${item.engineLabelAr}</span>
         </div>
         <div class="car-sub">${item.subtitleAr}</div>
         <div class="car-stats">
-          <div class="car-stat-row"><span>السرعة</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${spdPct}%"></div></div><span>${item.physics.maxSpeedKmh}</span></div>
-          <div class="car-stat-row"><span>العزم</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${item.physics.climbTorque}%"></div></div><span>${item.physics.climbTorque}%</span></div>
-          <div class="car-stat-row"><span>الثبات</span><div class="stat-bar"><div class="stat-bar-fill" style="width:${item.physics.stability}%"></div></div><span>${item.physics.stability}%</span></div>
+          <div class="car-stat-row"><span>السرعة</span><div class="stat-bar"><div class="stat-bar-fill stat-speed" style="width:${spdPct}%"></div></div><span class="stat-val">${p.maxSpeedKmh}</span></div>
+          <div class="car-stat-row"><span>التسارع</span><div class="stat-bar"><div class="stat-bar-fill stat-accel" style="width:${p.accelRating}%"></div></div><span class="stat-val">${p.accelRating}</span></div>
+          <div class="car-stat-row"><span>الثبات</span><div class="stat-bar"><div class="stat-bar-fill stat-stab" style="width:${p.stabilityRating}%"></div></div><span class="stat-val">${p.stabilityRating}</span></div>
+          <div class="car-stat-row"><span>الفرامل</span><div class="stat-bar"><div class="stat-bar-fill stat-brake" style="width:${p.brakeRating}%"></div></div><span class="stat-val">${p.brakeRating}</span></div>
+          <div class="car-stat-row"><span>العزم</span><div class="stat-bar"><div class="stat-bar-fill stat-torque" style="width:${p.torqueRating}%"></div></div><span class="stat-val">${p.torqueRating}</span></div>
+          <div class="car-stat-row"><span>التفحيط</span><div class="stat-bar"><div class="stat-bar-fill stat-drift" style="width:${p.driftRating}%"></div></div><span class="stat-val">${p.driftRating}</span></div>
         </div>
       `;
       card.addEventListener('click', () => {
@@ -317,6 +323,7 @@ const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   audio.setWeather(id);
   scene.environmentIntensity = id === 'night' ? 0.14 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = id === 'night' ? 0.92 : id === 'rain' ? 1.00 : 1.04;
 };
 setWeatherState('sunset');
 
@@ -339,7 +346,7 @@ let toastText = '';
 let toastTimer = 0;
 function showCornerToast(msg: string): void {
   toastText = msg;
-  toastTimer = 1.5; // Brief translucent 1.5s corner micro-toast (ZERO center-screen clutter!)
+  toastTimer = 1.5;
 }
 
 function syncSpecialButton(): void {
@@ -353,6 +360,7 @@ syncSpecialButton();
 player.onRefuelToast = (msg) => showCornerToast(msg);
 player.onImpact = (kmh) => audio.playCrash(kmh);
 player.onRepair = () => audio.playRepair();
+player.onAirBrake = () => audio.playAirBrakeRelease();
 player.onSpecialChange = (active, ability) => {
   audio.setSpecialAudio(active, ability);
   syncSpecialButton();
@@ -360,9 +368,10 @@ player.onSpecialChange = (active, ability) => {
 traffic.onTrafficAngryHorn = (ht) => audio.playTrafficAngryHorn(ht);
 
 audio.setVehicleAudio(
-  player.vehicle.spec.soundProfile,
+  player.vehicle.spec.engineBank,
   player.vehicle.spec.hornType,
-  player.vehicle.spec.audioSignature
+  player.vehicle.spec.audioSignature,
+  player.vehicle.spec.soundProfile
 );
 
 // Fullscreen API + smart auto-fullscreen on mobile first touch
@@ -526,6 +535,7 @@ const doCycleWeather = () => {
   audio.setWeather(weather.current);
   scene.environmentIntensity =
     weather.current === 'night' ? 0.14 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = weather.current === 'night' ? 0.92 : weather.current === 'rain' ? 1.00 : 1.04;
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -814,8 +824,21 @@ declare global {
         totalVehicles: number;
         uniquePhysicsProfiles: number;
         uniqueAudioSignatures: number;
+        distinctEngineBanksInCatalog: number;
         passed: boolean;
       };
+      getCatalogSpecs: () => Array<{
+        id: VehicleKind;
+        nameAr: string;
+        engineBank: string;
+        engineLabelAr: string;
+        maxSpeedKmh: number;
+        accelRating: number;
+        stabilityRating: number;
+        brakeRating: number;
+        torqueRating: number;
+        driftRating: number;
+      }>;
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
       getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
       unlockAudio: () => void;
@@ -851,11 +874,12 @@ window.__QIMMA__ = {
       specialAbility: v.spec.specialAbility,
       nightHeadlightsRoadLit: Boolean(
         v.beamGroup?.visible &&
-          (v.headlightPoolMat?.opacity ?? 0) >= 0.5 &&
-          (v.spotLight?.intensity ?? 0) >= 50
+          (v.spotLight?.intensity ?? 0) >= 20 &&
+          (v.spotLight?.intensity ?? 0) <= 32
       ),
       spotLightIntensity: v.spotLight?.intensity ?? 0,
       headlightPoolOpacity: v.headlightPoolMat?.opacity ?? 0,
+      toneMappingExposure: Number(renderer.toneMappingExposure.toFixed(2)),
       damagePct: Number(player.damagePct.toFixed(1)),
       fuelPct: Number(player.fuelPct.toFixed(1)),
       isInRepairZone: player.isInRepairZone,
@@ -864,12 +888,16 @@ window.__QIMMA__ = {
       x: Number(player.pos.x.toFixed(2)),
       y: Number(player.pos.y.toFixed(2)),
       z: Number(player.pos.z.toFixed(2)),
+      lateralM: Number(player.lastProjection.lateral.toFixed(2)),
+      roadHalfWidthM: Number((player.lastProjection.sample.width * 0.5).toFixed(2)),
       roadIndex: Number(player.roadIndex.toFixed(2)),
       roadS: Math.round(player.lastProjection.sample.s),
       weather: weather.current,
       camera: player.cameraMode,
       playerVehicle: v.kind,
       playerVehicleNameAr: v.spec.nameAr,
+      playerEngineBank: v.spec.engineBank,
+      playerEngineLabelAr: v.spec.engineLabelAr,
       playerPhysics: v.spec.physics,
       playerAudioSignature: v.spec.audioSignature,
       fleetCount: VEHICLE_CATALOG.length,
@@ -880,10 +908,14 @@ window.__QIMMA__ = {
       trafficCollisionCount: traffic.trafficCollisionCount,
       trafficReactionCount: pool.trafficReactionCount,
       trafficAngryHornCount: pool.trafficAngryHornCount,
+      trafficOvertakeCount: pool.trafficOvertakeCount,
+      trafficLookaheadBrakeCount: pool.trafficLookaheadBrakeCount,
+      maxTrafficYawErrorDeg: pool.maxAgentYawErrorDeg,
       trafficSpawnSignature: pool.spawnSignature,
       weddingStartIdx: pool.weddingStartIdx,
       breakdownIndices: pool.breakdownIndices,
       muted: audio.muted,
+      distinctEngineAudioBanks: audio.getLoadedEngineBankCount(),
       brakeIntensity: Number(player.brakeIntensity.toFixed(2)),
       stuck: player.stuck,
       wallSlideCount: player.wallSlideCount,
@@ -969,21 +1001,37 @@ window.__QIMMA__ = {
   auditCatalogUniqueness: () => {
     const physSet = new Set<string>();
     const audioSet = new Set<string>();
+    const bankSet = new Set<string>();
     for (const c of VEHICLE_CATALOG) {
       const p = c.physics;
       physSet.add(
         `${p.maxSpeedKmh}|${p.accelForce}|${p.hillClimbTorque}|${p.brakeForce}|${p.maxSteerAngle}|${p.driftFactor}|${p.massKg}|${p.suspensionRoll}`
       );
       const a = c.audioSignature;
-      audioSet.add(`${a.basePitch}|${a.exhaustBassDb}|${a.midPresenceDb}|${a.turboWhine}|${a.idleRumble}`);
+      audioSet.add(`${c.engineBank}|${a.basePitch}|${a.exhaustBassDb}|${a.midPresenceDb}|${a.turboWhine}|${a.idleRumble}`);
+      bankSet.add(c.engineBank);
     }
     return {
       totalVehicles: VEHICLE_CATALOG.length,
       uniquePhysicsProfiles: physSet.size,
       uniqueAudioSignatures: audioSet.size,
-      passed: physSet.size === 34 && audioSet.size === 34,
+      distinctEngineBanksInCatalog: bankSet.size,
+      passed: physSet.size === 34 && audioSet.size === 34 && bankSet.size >= 10,
     };
   },
+  getCatalogSpecs: () =>
+    VEHICLE_CATALOG.map((c) => ({
+      id: c.id,
+      nameAr: c.nameAr,
+      engineBank: c.engineBank,
+      engineLabelAr: c.engineLabelAr,
+      maxSpeedKmh: c.physics.maxSpeedKmh,
+      accelRating: c.physics.accelRating,
+      stabilityRating: c.physics.stabilityRating,
+      brakeRating: c.physics.brakeRating,
+      torqueRating: c.physics.torqueRating,
+      driftRating: c.physics.driftRating,
+    })),
   testWheelSteering: () => {
     const v = player.vehicle;
     v.setWheelTransform(1.2, 0.36);

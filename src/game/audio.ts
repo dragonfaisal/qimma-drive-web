@@ -1,41 +1,61 @@
 /**
- * QimmaDrive Web v6.5 — Multi-Profile Real Automotive Audio & Living Ambience Engine.
+ * QimmaDrive Web v8.5 — 10-Bank Real Automotive Audio Engine & Continuous Press-and-Hold Horns.
  *
- * Powered by open-licensed real-recorded multi-RPM libraries from bazilinskyy/coupled-carla (CC0 / CC BY):
- * - 4 distinct vehicle engine profiles mapped across all 34 Yemeni vehicles:
- *     1. shas_4x4     (Ford Ranger 2000 Petrol 3-layer RPM + warm +3.5dB @ 110Hz LowShelf + horn_car)
- *     2. diesel_heavy (Renault Master 2.8 dTi Turbo Diesel 5-layer RPM + horn_truck / horn_bus)
- *     3. sedan_taxi   (Petrol 3-layer RPM tuned brighter/smoother + horn_car)
- *     4. dabab_mini   (4-layer compact high-revving engine with warm 3-cyl filter + light horn_car)
- * - Lively cabin Low-Pass filter opening from 950Hz (idle) to 2650Hz (full throttle) — never muffled or gloomy!
- * - True 5-speed Gear-Shift RPM curve (D1..D5) with smooth adjacent-layer cosine crossfade
- * - 3 real horns (horn_car / horn_bus / horn_truck) + crash thud (>=750ms cooldown) + >=65km/h hard brake
- * - Living Yemeni street & mountain ambience: walla (city), leaves (Ba'dan climb), crickets (night), rain_in_car + wiper (rain)
- * - ZERO oscillator synthesis anywhere! Universal MP3 for Android Chrome + iOS Safari + Desktop!
+ * Powered by 10 genuinely distinct open-licensed real-recorded engine sound banks
+ * (coupled-carla + Speed Dreams 2 + Stunt Rally + Rigs of Rods) + 34 unique per-vehicle EQ/Pitch signatures:
+ *   1. bank_v8_luxury          (V8 4.6L deep luxury roar — LC 300)
+ *   2. bank_shas_classic       (Classic raw inline-6 — Shas 1985-2006, LC 80/90)
+ *   3. bank_v6_modern          (Crisp modern V6 4.0L — Shas 2015+, Double-Cab, LC70 Short, Police)
+ *   4. bank_old_4cyl_pickup    (Authentic vintage 4-cyl — Hilux 89-97, Corolla 95, Accent, Sunny)
+ *   5. bank_modern_sedan       (3-layer Ford Petrol RPM — Corolla 08/19+, Elantra, Yaris, Hilux 2010, Vitara, SantaFe, Voxy)
+ *   6. bank_v6_sedan           (Sporty deep V6 sedan — Camry V6)
+ *   7. bank_dabab_3cyl         (4-layer high-revving compact 3-cyl — Dabab Suzuki, Damas, Changan)
+ *   8. bank_van_diesel         (5-layer Renault 2.8 dTi Turbo Diesel — HiAce H100/H200, H1, Hilux 2020+, Ambulance)
+ *   9. bank_bus_coaster        (Medium bus/cargo diesel — Coaster Bus, Dyna Cargo)
+ *  10. bank_heavy_truck_diesel (3-layer Rigs of Rods heavy truck diesel + air brake — Water Tankers & Dump Truck)
+ *
+ * - True continuous Press-and-Hold Horns (loopStart/loopEnd steady-state sustain until finger release)
+ * - ZERO oscillator synthesis anywhere in the entire project!
  */
 
-import { VehicleAudioSignature, VehicleHornType, VehicleSoundProfile } from './vehicleCatalog';
+import {
+  EngineAudioBank,
+  VehicleAudioSignature,
+  VehicleHornType,
+  VehicleSoundProfile,
+} from './vehicleCatalog';
 
 export type AudioTrackKey =
-  // Petrol (3 layers)
+  // Coupled-Carla Petrol (3 layers -> bank_modern_sedan)
   | 'petrol_idle'
   | 'petrol_1950'
   | 'petrol_2900'
-  // Turbo Diesel (5 layers)
+  // Coupled-Carla Turbo Diesel (5 layers -> bank_van_diesel)
   | 'diesel_idle'
   | 'diesel_1600'
   | 'diesel_2050'
   | 'diesel_2500'
   | 'diesel_3050'
-  // Mini / Dabab (4 layers)
+  // Coupled-Carla Compact 3-cyl (4 layers -> bank_dabab_3cyl)
   | 'motorbike_idle'
   | 'motorbike_2700'
   | 'motorbike_3600'
   | 'motorbike_4600'
-  // 3 Distinct Horns + Wiper + Crash + Brake
+  // 7 Additional Genuine Open-Source Real-Recorded Engine Banks (v8.5-web!)
+  | 'v8_luxury'
+  | 'shas_classic'
+  | 'v6_modern'
+  | 'old_4cyl_pickup'
+  | 'v6_sedan'
+  | 'bus_coaster'
+  | 'heavy_truck_idle'
+  | 'heavy_truck_mid'
+  | 'heavy_truck_high'
+  // Horns & Mechanical Events
   | 'horn_car'
   | 'horn_bus'
   | 'horn_truck'
+  | 'air_brake'
   | 'wiper'
   | 'crash'
   | 'brake'
@@ -46,9 +66,9 @@ export type AudioTrackKey =
   | 'crickets';
 
 export interface AudioMixerSettings {
-  engine: number; // 0..1
-  sfx: number;    // 0..1
-  weather: number; // 0..1
+  engine: number;
+  sfx: number;
+  weather: number;
   muted: boolean;
 }
 
@@ -68,8 +88,8 @@ interface LayerSpec {
   baseRpm: number;
 }
 
-interface ProfileConfig {
-  id: VehicleSoundProfile;
+interface BankConfig {
+  id: EngineAudioBank;
   labelAr: string;
   layers: LayerSpec[];
   minRpm: number;
@@ -101,9 +121,19 @@ const DEFAULT_AUDIO_URLS: Record<AudioTrackKey, string> = {
   motorbike_2700: './audio/engines/motorbike_2700.mp3',
   motorbike_3600: './audio/engines/motorbike_3600.mp3',
   motorbike_4600: './audio/engines/motorbike_4600.mp3',
+  v8_luxury: './audio/engines/v8_luxury.mp3',
+  shas_classic: './audio/engines/shas_classic.mp3',
+  v6_modern: './audio/engines/v6_modern.mp3',
+  old_4cyl_pickup: './audio/engines/old_4cyl_pickup.mp3',
+  v6_sedan: './audio/engines/v6_sedan.mp3',
+  bus_coaster: './audio/engines/bus_coaster.mp3',
+  heavy_truck_idle: './audio/engines/heavy_truck_idle.mp3',
+  heavy_truck_mid: './audio/engines/heavy_truck_mid.mp3',
+  heavy_truck_high: './audio/engines/heavy_truck_high.mp3',
   horn_car: './audio/events/horn_car.mp3',
   horn_bus: './audio/events/horn_bus.mp3',
   horn_truck: './audio/events/horn_truck.mp3',
+  air_brake: './audio/events/air_brake.mp3',
   wiper: './audio/events/wiper.mp3',
   crash: './audio/crash.mp3',
   brake: './audio/brake.mp3',
@@ -115,63 +145,92 @@ const DEFAULT_AUDIO_URLS: Record<AudioTrackKey, string> = {
 
 const ALL_TRACK_KEYS = Object.keys(DEFAULT_AUDIO_URLS) as AudioTrackKey[];
 
-const ENGINE_PROFILES: Record<VehicleSoundProfile, ProfileConfig> = {
-  shas_4x4: {
-    id: 'shas_4x4',
-    labelAr: 'بنزين 4x4 شاص (3 طبقات + LowShelf دافئ)',
-    layers: [
-      { key: 'petrol_idle', baseRpm: 860 },
-      { key: 'petrol_1950', baseRpm: 1950 },
-      { key: 'petrol_2900', baseRpm: 2900 },
-    ],
-    minRpm: 850,
-    maxRpm: 3350,
-    pitchMult: 0.96,
-    lowShelfDb: 3.5,
+export const ENGINE_BANKS: Record<EngineAudioBank, BankConfig> = {
+  bank_v8_luxury: {
+    id: 'bank_v8_luxury',
+    labelAr: 'هدير V8 4.6L فاخر',
+    layers: [{ key: 'v8_luxury', baseRpm: 2150 }],
+    minRpm: 920,
+    maxRpm: 3450,
+    pitchMult: 0.88,
+    lowShelfDb: 4.8,
     lowShelfHz: 110,
-    cutoffIdleHz: 980,
-    cutoffFullHz: 2650,
-    gainScale: 0.95,
+    cutoffIdleHz: 940,
+    cutoffFullHz: 2800,
+    gainScale: 0.84,
   },
-  diesel_heavy: {
-    id: 'diesel_heavy',
-    labelAr: 'تيربو ديزل ثقيل (5 طبقات RPM)',
-    layers: [
-      { key: 'diesel_idle', baseRpm: 800 },
-      { key: 'diesel_1600', baseRpm: 1600 },
-      { key: 'diesel_2050', baseRpm: 2050 },
-      { key: 'diesel_2500', baseRpm: 2500 },
-      { key: 'diesel_3050', baseRpm: 3050 },
-    ],
-    minRpm: 780,
-    maxRpm: 3300,
-    pitchMult: 0.98,
-    lowShelfDb: 2.5,
-    lowShelfHz: 105,
-    cutoffIdleHz: 950,
-    cutoffFullHz: 2550,
-    gainScale: 0.92,
-  },
-  sedan_taxi: {
-    id: 'sedan_taxi',
-    labelAr: 'بنزين سيدان وتاكسي (3 طبقات ناعمة)',
-    layers: [
-      { key: 'petrol_idle', baseRpm: 860 },
-      { key: 'petrol_1950', baseRpm: 1950 },
-      { key: 'petrol_2900', baseRpm: 2900 },
-    ],
+  bank_shas_classic: {
+    id: 'bank_shas_classic',
+    labelAr: 'شاص 6 سلندر كلاسيكي خشن',
+    layers: [{ key: 'shas_classic', baseRpm: 2050 }],
     minRpm: 900,
-    maxRpm: 3500,
-    pitchMult: 1.09,
-    lowShelfDb: -1.0,
-    lowShelfHz: 110,
-    cutoffIdleHz: 1060,
-    cutoffFullHz: 2750,
-    gainScale: 0.85,
+    maxRpm: 3300,
+    pitchMult: 0.90,
+    lowShelfDb: 4.5,
+    lowShelfHz: 115,
+    cutoffIdleHz: 960,
+    cutoffFullHz: 2680,
+    gainScale: 0.84,
   },
-  dabab_mini: {
-    id: 'dabab_mini',
-    labelAr: 'محرك دباب خفيف (4 طبقات 3 سلندر)',
+  bank_v6_modern: {
+    id: 'bank_v6_modern',
+    labelAr: 'V6 4.0L حديث نشيط',
+    layers: [{ key: 'v6_modern', baseRpm: 2200 }],
+    minRpm: 960,
+    maxRpm: 3650,
+    pitchMult: 0.94,
+    lowShelfDb: 3.4,
+    lowShelfHz: 115,
+    cutoffIdleHz: 1020,
+    cutoffFullHz: 2850,
+    gainScale: 0.82,
+  },
+  bank_old_4cyl_pickup: {
+    id: 'bank_old_4cyl_pickup',
+    labelAr: '4 سلندر كلاسيكي قديم',
+    layers: [{ key: 'old_4cyl_pickup', baseRpm: 2250 }],
+    minRpm: 1000,
+    maxRpm: 3750,
+    pitchMult: 0.96,
+    lowShelfDb: 1.5,
+    lowShelfHz: 120,
+    cutoffIdleHz: 1050,
+    cutoffFullHz: 2700,
+    gainScale: 0.80,
+  },
+  bank_modern_sedan: {
+    id: 'bank_modern_sedan',
+    labelAr: 'بنزين 4 سلندر حديث (3 طبقات)',
+    layers: [
+      { key: 'petrol_idle', baseRpm: 860 },
+      { key: 'petrol_1950', baseRpm: 1950 },
+      { key: 'petrol_2900', baseRpm: 2900 },
+    ],
+    minRpm: 880,
+    maxRpm: 3500,
+    pitchMult: 1.06,
+    lowShelfDb: -0.5,
+    lowShelfHz: 115,
+    cutoffIdleHz: 1080,
+    cutoffFullHz: 2820,
+    gainScale: 0.88,
+  },
+  bank_v6_sedan: {
+    id: 'bank_v6_sedan',
+    labelAr: 'سيدان V6 رياضي عميق',
+    layers: [{ key: 'v6_sedan', baseRpm: 2250 }],
+    minRpm: 980,
+    maxRpm: 3850,
+    pitchMult: 0.96,
+    lowShelfDb: 3.0,
+    lowShelfHz: 118,
+    cutoffIdleHz: 1080,
+    cutoffFullHz: 2950,
+    gainScale: 0.82,
+  },
+  bank_dabab_3cyl: {
+    id: 'bank_dabab_3cyl',
+    labelAr: 'دباب 3 سلندر خفيف (4 طبقات)',
     layers: [
       { key: 'motorbike_idle', baseRpm: 1250 },
       { key: 'motorbike_2700', baseRpm: 2700 },
@@ -184,12 +243,63 @@ const ENGINE_PROFILES: Record<VehicleSoundProfile, ProfileConfig> = {
     lowShelfDb: 0.5,
     lowShelfHz: 130,
     cutoffIdleHz: 880,
-    cutoffFullHz: 2250,
+    cutoffFullHz: 2280,
     gainScale: 0.84,
+  },
+  bank_van_diesel: {
+    id: 'bank_van_diesel',
+    labelAr: 'فان تيربو ديزل (5 طبقات)',
+    layers: [
+      { key: 'diesel_idle', baseRpm: 800 },
+      { key: 'diesel_1600', baseRpm: 1600 },
+      { key: 'diesel_2050', baseRpm: 2050 },
+      { key: 'diesel_2500', baseRpm: 2500 },
+      { key: 'diesel_3050', baseRpm: 3050 },
+    ],
+    minRpm: 780,
+    maxRpm: 3300,
+    pitchMult: 0.98,
+    lowShelfDb: 2.4,
+    lowShelfHz: 108,
+    cutoffIdleHz: 950,
+    cutoffFullHz: 2550,
+    gainScale: 0.90,
+  },
+  bank_bus_coaster: {
+    id: 'bank_bus_coaster',
+    labelAr: 'ديزل حافلات وشاحنات متوسطة',
+    layers: [{ key: 'bus_coaster', baseRpm: 1900 }],
+    minRpm: 850,
+    maxRpm: 3050,
+    pitchMult: 0.88,
+    lowShelfDb: 4.2,
+    lowShelfHz: 105,
+    cutoffIdleHz: 880,
+    cutoffFullHz: 2350,
+    gainScale: 0.84,
+  },
+  bank_heavy_truck_diesel: {
+    id: 'bank_heavy_truck_diesel',
+    labelAr: 'ديزل شاحنات ثقيل (3 طبقات + فرامل هواء)',
+    layers: [
+      { key: 'heavy_truck_idle', baseRpm: 760 },
+      { key: 'heavy_truck_mid', baseRpm: 1650 },
+      { key: 'heavy_truck_high', baseRpm: 2650 },
+    ],
+    minRpm: 720,
+    maxRpm: 2900,
+    pitchMult: 0.95,
+    lowShelfDb: 5.4,
+    lowShelfHz: 96,
+    cutoffIdleHz: 820,
+    cutoffFullHz: 2300,
+    gainScale: 0.92,
   },
 };
 
-const MIXER_STORAGE_KEY = 'qimmadrive_audio_mixer_v6_5';
+export const ALL_ENGINE_BANK_IDS = Object.keys(ENGINE_BANKS) as EngineAudioBank[];
+
+const MIXER_STORAGE_KEY = 'qimmadrive_audio_mixer_v8_5';
 
 export class RealAudioEngine {
   private ctx: AudioContext | null = null;
@@ -212,7 +322,7 @@ export class RealAudioEngine {
   private trackStats = new Map<AudioTrackKey, AudioTrackStatus>();
   private fetchPromise: Promise<void>;
 
-  // Looping SFX & Living Ambience Nodes (NO continuous crickets loop!)
+  // Looping SFX & Living Ambience Nodes
   private brakeGain: GainNode | null = null;
   private brakeSource: AudioBufferSourceNode | null = null;
   private rainGain: GainNode | null = null;
@@ -220,7 +330,7 @@ export class RealAudioEngine {
   private wallaGain: GainNode | null = null;
   private leavesGain: GainNode | null = null;
 
-  // Intermittent Night Crickets Burst Scheduler (NEVER continuous! 3-5s burst every 15-30s randomly, ultra-soft 0.04-0.06 slow / <=0.01 moving)
+  // Intermittent Night Crickets Burst Scheduler (NEVER continuous!)
   private cricketsBurstSource: AudioBufferSourceNode | null = null;
   private cricketsBurstGain: GainNode | null = null;
   private cricketsNextBurstSec = 18;
@@ -228,20 +338,25 @@ export class RealAudioEngine {
   private cricketsBurstCount = 0;
   cricketsEnabled = true;
 
-  // Horn & Emergency Siren Control
+  // Continuous Press-and-Hold Horn & Emergency Siren Control
   private hornSource: AudioBufferSourceNode | null = null;
   private hornGain: GainNode | null = null;
-  private hornToggleIdx = 0;
+  private hornActive = false;
+  private hornLooping = false;
+  private hornLoopWindow: [number, number] = [0.06, 0.21];
+  private hornPressedAtMs = 0;
+  private lastHornHoldMs = 0;
   private sirenActive = false;
   private sirenTimerSec = 0;
   private sirenToggle = false;
   private lastTrafficHornMs = 0;
+  private lastAirBrakeMs = 0;
 
-  private hornActive = false;
   private unlocked = false;
   private decodedReady = false;
 
-  // Current vehicle sound profile, horn type & unique per-model EQ/Pitch signature
+  // Current vehicle bank, profile, horn type & unique per-model EQ/Pitch signature
+  activeBank: EngineAudioBank = 'bank_v6_modern';
   activeProfile: VehicleSoundProfile = 'shas_4x4';
   activeHorn: VehicleHornType = 'horn_car';
   activeSignature: VehicleAudioSignature = {
@@ -252,7 +367,7 @@ export class RealAudioEngine {
     idleRumble: 0.78,
   };
   private lowRange4x4Active = false;
-  private mountedProfile: VehicleSoundProfile | null = null;
+  private mountedBank: EngineAudioBank | null = null;
 
   // Ambience state
   private currentWeather: 'morning' | 'sunset' | 'night' | 'rain' = 'sunset';
@@ -266,15 +381,15 @@ export class RealAudioEngine {
   private lastGearIndex = 1;
   private shiftDipTimer = 0;
   private lastCrashAtMs = 0;
-  private readonly CRASH_COOLDOWN_MS = 550;
+  private readonly CRASH_COOLDOWN_MS = 520;
 
-  // Balanced Master Gain (0.35 through DynamicsCompressor — rich & clear without clipping!)
-  private readonly MASTER_VOLUME = 0.35;
+  // Comfortable Master Volume through DynamicsCompressor
+  private readonly MASTER_VOLUME = 0.36;
 
   mixer: AudioMixerSettings = {
     engine: 0.80,
     sfx: 0.88,
-    weather: 0.76,
+    weather: 0.74,
     muted: false,
   };
 
@@ -369,13 +484,30 @@ export class RealAudioEngine {
     return [...this.rawBuffers.keys()];
   }
 
+  getLoadedEngineBankCount(): number {
+    let count = 0;
+    for (const bankId of ALL_ENGINE_BANK_IDS) {
+      const cfg = ENGINE_BANKS[bankId];
+      if (cfg.layers.every((l) => this.rawBuffers.has(l.key))) {
+        count++;
+      }
+    }
+    return count;
+  }
+
   getAudioAudit(): {
     version: string;
+    distinctEngineAudioBanks: number;
+    loadedEngineBanks: EngineAudioBank[];
+    activeEngineBank: EngineAudioBank;
+    activeBankLabelAr: string;
     activeProfile: VehicleSoundProfile;
-    activeProfileLabelAr: string;
     activeHorn: VehicleHornType;
     activeSignature: VehicleAudioSignature;
     hornActive: boolean;
+    hornLooping: boolean;
+    hornLoopWindow: [number, number];
+    hornHoldMs: number;
     sirenActive: boolean;
     activeEngineLayerKeys: AudioTrackKey[];
     masterDefaultGain: number;
@@ -395,16 +527,26 @@ export class RealAudioEngine {
     tireSlipGain: number;
     tracks: AudioTrackStatus[];
   } {
-    const prof = ENGINE_PROFILES[this.activeProfile];
+    const bankCfg = ENGINE_BANKS[this.activeBank];
+    const loadedBanks = ALL_ENGINE_BANK_IDS.filter((id) =>
+      ENGINE_BANKS[id].layers.every((l) => this.rawBuffers.has(l.key))
+    );
+    const liveHoldMs = this.hornActive ? Math.round(performance.now() - this.hornPressedAtMs) : this.lastHornHoldMs;
     return {
-      version: 'v8-web',
+      version: 'v8.5-web',
+      distinctEngineAudioBanks: loadedBanks.length,
+      loadedEngineBanks: loadedBanks,
+      activeEngineBank: this.activeBank,
+      activeBankLabelAr: bankCfg.labelAr,
       activeProfile: this.activeProfile,
-      activeProfileLabelAr: prof.labelAr,
       activeHorn: this.activeHorn,
       activeSignature: { ...this.activeSignature },
       hornActive: this.hornActive,
+      hornLooping: this.hornLooping,
+      hornLoopWindow: [...this.hornLoopWindow] as [number, number],
+      hornHoldMs: liveHoldMs,
       sirenActive: this.sirenActive,
-      activeEngineLayerKeys: prof.layers.map((l) => l.key),
+      activeEngineLayerKeys: bankCfg.layers.map((l) => l.key),
       masterDefaultGain: this.MASTER_VOLUME,
       mixer: { ...this.mixer },
       crashCooldownMs: this.CRASH_COOLDOWN_MS,
@@ -437,10 +579,17 @@ export class RealAudioEngine {
   }
 
   /**
-   * Immediately switches the active engine layer stack, 3-band model EQ signature & horn type!
+   * Immediately switches the active real-recorded engine bank (out of 10 banks),
+   * horn type, and unique per-model 3-band EQ/Pitch signature!
    */
-  setVehicleAudio(profile: VehicleSoundProfile, horn: VehicleHornType, signature?: VehicleAudioSignature): void {
-    this.activeProfile = ENGINE_PROFILES[profile] ? profile : 'shas_4x4';
+  setVehicleAudio(
+    bank: EngineAudioBank,
+    horn: VehicleHornType,
+    signature?: VehicleAudioSignature,
+    profile?: VehicleSoundProfile
+  ): void {
+    this.activeBank = ENGINE_BANKS[bank] ? bank : 'bank_v6_modern';
+    if (profile) this.activeProfile = profile;
     this.activeHorn = horn;
     if (signature) {
       this.activeSignature = { ...signature };
@@ -448,7 +597,7 @@ export class RealAudioEngine {
     this.lowRange4x4Active = false;
     this.sirenActive = false;
     if (this.decodedReady && this.ctx) {
-      this.mountEngineProfile(this.activeProfile);
+      this.mountEngineBank(this.activeBank);
       this.applySignatureEq();
     }
   }
@@ -469,10 +618,11 @@ export class RealAudioEngine {
     if (!this.ctx || !this.engineLowShelf || !this.engineMidEq || !this.engineTurboEq) return;
     const now = this.ctx.currentTime;
     const sig = this.activeSignature;
-    const bassBoost = sig.exhaustBassDb + (this.lowRange4x4Active ? 2.2 : 0);
+    const cfg = ENGINE_BANKS[this.activeBank];
+    const bassBoost = cfg.lowShelfDb * 0.45 + sig.exhaustBassDb * 0.65 + (this.lowRange4x4Active ? 2.4 : 0);
     this.engineLowShelf.gain.setTargetAtTime(bassBoost, now, 0.06);
     this.engineMidEq.gain.setTargetAtTime(sig.midPresenceDb, now, 0.06);
-    this.engineTurboEq.gain.setTargetAtTime(sig.turboWhine * 6.5 - 1.8, now, 0.06);
+    this.engineTurboEq.gain.setTargetAtTime(sig.turboWhine * 6.5 - 1.6, now, 0.06);
   }
 
   unlock(): void {
@@ -491,7 +641,6 @@ export class RealAudioEngine {
     this.ctx = new AudioCtx();
     this.unlocked = true;
 
-    // 1. DynamicsCompressorNode Limiter (prevents clipping on mobile speakers)
     this.limiter = this.ctx.createDynamicsCompressor();
     this.limiter.threshold.value = -18;
     this.limiter.knee.value = 22;
@@ -500,12 +649,10 @@ export class RealAudioEngine {
     this.limiter.release.value = 0.16;
     this.limiter.connect(this.ctx.destination);
 
-    // 2. Comfortable Master Gain
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this.mixer.muted ? 0 : this.MASTER_VOLUME;
     this.masterGain.connect(this.limiter);
 
-    // 3. Three Independent Mixer Buses (Engine / SFX / Weather & Nature)
     this.engineBusGain = this.ctx.createGain();
     this.engineBusGain.gain.value = this.mixer.engine;
     this.engineBusGain.connect(this.masterGain);
@@ -518,8 +665,6 @@ export class RealAudioEngine {
     this.weatherBusGain.gain.value = this.mixer.weather;
     this.weatherBusGain.connect(this.masterGain);
 
-    // 4. 34-Vehicle Unique 3-Band Engine Tone Chain:
-    // LowShelf (exhaustBassDb) -> Peaking (midPresenceDb) -> HighShelf (turboWhine) -> Cabin LowPass
     this.engineLowShelf = this.ctx.createBiquadFilter();
     this.engineLowShelf.type = 'lowshelf';
     this.engineLowShelf.frequency.value = 115;
@@ -534,7 +679,7 @@ export class RealAudioEngine {
     this.engineTurboEq = this.ctx.createBiquadFilter();
     this.engineTurboEq.type = 'highshelf';
     this.engineTurboEq.frequency.value = 2100;
-    this.engineTurboEq.gain.value = this.activeSignature.turboWhine * 6.5 - 1.8;
+    this.engineTurboEq.gain.value = this.activeSignature.turboWhine * 6.5 - 1.6;
 
     this.cabinFilter = this.ctx.createBiquadFilter();
     this.cabinFilter.type = 'lowpass';
@@ -549,7 +694,11 @@ export class RealAudioEngine {
     this.decodeAndStartAll();
   }
 
-  private createGaplessLoop(buf: AudioBuffer, initialGain: number, dest: AudioNode): { source: AudioBufferSourceNode; gain: GainNode } {
+  private createGaplessLoop(
+    buf: AudioBuffer,
+    initialGain: number,
+    dest: AudioNode
+  ): { source: AudioBufferSourceNode; gain: GainNode } {
     const ctx = this.ctx!;
     const gain = ctx.createGain();
     gain.gain.value = initialGain;
@@ -558,10 +707,9 @@ export class RealAudioEngine {
     const source = ctx.createBufferSource();
     source.buffer = buf;
     source.loop = true;
-    // Skip MP3 ~26ms frame padding so loops are 100% seamless & click-free!
-    const pad = Math.min(0.045, buf.duration * 0.08);
+    const pad = Math.min(0.055, buf.duration * 0.08);
     source.loopStart = pad;
-    source.loopEnd = Math.max(pad + 0.15, buf.duration - pad);
+    source.loopEnd = Math.max(pad + 0.18, buf.duration - pad);
     source.playbackRate.value = 1.0;
     source.connect(gain);
     source.start(0, pad);
@@ -580,18 +728,18 @@ export class RealAudioEngine {
       }
     }
     this.activeLayers = [];
-    this.mountedProfile = null;
+    this.mountedBank = null;
   }
 
-  private mountEngineProfile(profileId: VehicleSoundProfile): void {
+  private mountEngineBank(bankId: EngineAudioBank): void {
     if (!this.ctx || !this.engineLowShelf || !this.cabinFilter) return;
-    if (this.mountedProfile === profileId && this.activeLayers.length > 0) {
+    if (this.mountedBank === bankId && this.activeLayers.length > 0) {
       this.applySignatureEq();
       return;
     }
 
     this.stopMountedEngineLayers();
-    const cfg = ENGINE_PROFILES[profileId];
+    const cfg = ENGINE_BANKS[bankId];
     const now = this.ctx.currentTime;
 
     this.engineLowShelf.frequency.setTargetAtTime(cfg.lowShelfHz, now, 0.05);
@@ -606,7 +754,7 @@ export class RealAudioEngine {
       const node = this.createGaplessLoop(buf, initGain, this.engineLowShelf);
       this.activeLayers.push({ spec, source: node.source, gain: node.gain });
     }
-    this.mountedProfile = profileId;
+    this.mountedBank = bankId;
   }
 
   private async decodeAndStartAll(): Promise<void> {
@@ -630,10 +778,8 @@ export class RealAudioEngine {
     );
     this.decodedReady = true;
 
-    // 1. Mount current vehicle's multi-layer RPM engine profile + unique model EQ!
-    this.mountEngineProfile(this.activeProfile);
+    this.mountEngineBank(this.activeBank);
 
-    // 2. Real Tire Drift & Hard-Brake Scrub Loop (strictly silent 0.0 during normal driving!)
     const brkBuf = this.decodedBuffers.get('brake');
     if (brkBuf) {
       const brkFilter = this.ctx.createBiquadFilter();
@@ -645,7 +791,6 @@ export class RealAudioEngine {
       this.brakeSource = brkLoop.source;
     }
 
-    // 3. Living World & Nature Ambience Loops (NO continuous crickets loop — crickets use intermittent bursts only!)
     const rainBuf = this.decodedBuffers.get('rain_in_car');
     if (rainBuf) {
       this.rainGain = this.createGaplessLoop(rainBuf, 0.0001, this.weatherBusGain).gain;
@@ -706,17 +851,16 @@ export class RealAudioEngine {
   }
 
   // =========================================================================
-  // MULTI-LAYER ADJACENT RPM CROSSFADE + 5-SPEED GEAR SHIFT + LIVELY CABIN FILTER
+  // 10-BANK REAL ENGINE RPM CROSSFADE + 5-SPEED GEAR SHIFT + LIVELY CABIN FILTER
   // =========================================================================
   updateEngine(rpmNorm: number, throttle: number, speedKmh: number, gearLabel = 'D1'): void {
     if (!this.ctx || !this.cabinFilter || !this.decodedReady || this.activeLayers.length === 0) return;
     const now = this.ctx.currentTime;
-    const cfg = ENGINE_PROFILES[this.activeProfile];
+    const cfg = ENGINE_BANKS[this.activeBank];
 
-    // Enjoyable natural RPM dip when upshifting D1 -> D2 -> D3 -> D4 -> D5!
     const gearNum = gearLabel.startsWith('D') ? Number(gearLabel.slice(1)) || 1 : 1;
     if (gearNum > this.lastGearIndex && speedKmh > 18) {
-      this.shiftDipTimer = 0.26;
+      this.shiftDipTimer = 0.25;
     }
     this.lastGearIndex = gearNum;
     if (this.shiftDipTimer > 0) {
@@ -729,12 +873,10 @@ export class RealAudioEngine {
     const lerpSpeed = targetNorm < this.smoothedRpmNorm ? 0.11 : 0.16;
     this.smoothedRpmNorm += (targetNorm - this.smoothedRpmNorm) * lerpSpeed;
 
-    // Map normalized RPM (0.08..1.0) onto the vehicle profile's actual engine RPM band!
     const rpm = cfg.minRpm + ((this.smoothedRpmNorm - 0.08) / 0.92) * (cfg.maxRpm - cfg.minRpm);
     const layers = this.activeLayers;
     const count = layers.length;
 
-    // Find bracketing adjacent RPM layers [loIdx, hiIdx] for seamless cosine equal-power crossfade
     let loIdx = 0;
     let hiIdx = Math.min(1, count - 1);
     for (let i = 0; i < count - 1; i++) {
@@ -750,11 +892,15 @@ export class RealAudioEngine {
     const wLo = Math.cos(t * Math.PI * 0.5);
     const wHi = Math.sin(t * Math.PI * 0.5);
 
-    // Lively volume response scaled by unique vehicle signature (idleRumble + basePitch!)
     const sig = this.activeSignature;
-    const speedNorm = Math.min(1, speedKmh / 120);
-    const idleBody = 0.21 + sig.idleRumble * 0.06;
-    const masterLayerLevel = (idleBody + throttle * 0.19 + speedNorm * 0.09) * cfg.gainScale;
+    const speedNorm = Math.min(1, speedKmh / 125);
+    const idleBody = 0.20 + sig.idleRumble * 0.06;
+    const masterLayerLevel = (idleBody + throttle * 0.20 + speedNorm * 0.09) * cfg.gainScale;
+
+    // Single-layer banks sweep cleanly across a musical 0.52..1.52 pitch ratio;
+    // multi-layer banks crossfade adjacent RPM recordings inside 0.72..1.38!
+    const minRate = count === 1 ? 0.52 : 0.72;
+    const maxRate = count === 1 ? 1.54 : 1.38;
 
     for (let i = 0; i < count; i++) {
       const layer = layers[i];
@@ -764,22 +910,19 @@ export class RealAudioEngine {
       else if (i === hiIdx) weight = wHi;
 
       const targetGain = Math.max(0.0001, weight * masterLayerLevel);
-      // Combine profile base pitch + model-specific basePitch signature!
       const rawRate = (rpm / layer.spec.baseRpm) * cfg.pitchMult * sig.basePitch;
-      const clampedRate = Math.max(0.74, Math.min(1.38, rawRate));
+      const clampedRate = Math.max(minRate, Math.min(maxRate, rawRate));
 
       layer.gain.gain.setTargetAtTime(targetGain, now, 0.09);
       layer.source.playbackRate.setTargetAtTime(clampedRate, now, 0.09);
     }
 
-    // Lively open cabin Low-Pass Filter shaped by unique idleRumble & turboWhine!
     const energy = Math.min(1, throttle * 0.72 + speedNorm * 0.38);
-    const idleCut = cfg.cutoffIdleHz * (0.85 + (1 - sig.idleRumble) * 0.28);
-    const fullCut = cfg.cutoffFullHz * (0.94 + sig.turboWhine * 0.22);
+    const idleCut = cfg.cutoffIdleHz * (0.86 + (1 - sig.idleRumble) * 0.26);
+    const fullCut = cfg.cutoffFullHz * (0.94 + sig.turboWhine * 0.20);
     const cutoff = idleCut + energy * (fullCut - idleCut);
     this.cabinFilter.frequency.setTargetAtTime(cutoff, now, 0.10);
 
-    // Tick intermittent night crickets burst scheduler & emergency siren!
     this.tickAmbientAndSiren(0.016, speedKmh);
   }
 
@@ -792,7 +935,6 @@ export class RealAudioEngine {
     if (weatherId !== 'night') {
       this.stopCricketsBurst();
     } else if (changed) {
-      // Start silent (resting gain = 0) & schedule first random intermittent burst 15-30s later!
       this.stopCricketsBurst();
       this.cricketsNextBurstSec = 15 + Math.random() * 15;
     }
@@ -811,7 +953,6 @@ export class RealAudioEngine {
   }
 
   private computeCricketsBurstGain(speedKmh: number): number {
-    // Ultra-soft 0.048 when quiet/slow (<15 km/h), drops to <=0.008 at high speed (>25 km/h)!
     if (speedKmh <= 15) return 0.048;
     if (speedKmh >= 25) return 0.008;
     const t = (speedKmh - 15) / 10;
@@ -824,7 +965,7 @@ export class RealAudioEngine {
     if (!buf) return;
     this.stopCricketsBurst();
 
-    const durSec = 3.0 + Math.random() * 2.0; // Strictly 3-5 seconds intermittent burst!
+    const durSec = 3.0 + Math.random() * 2.0;
     const targetGain = this.computeCricketsBurstGain(speedKmh);
     const now = this.ctx.currentTime;
 
@@ -855,7 +996,6 @@ export class RealAudioEngine {
     this.cricketsBurstRemainingSec = durSec;
     this.cricketsCurrentGain = targetGain;
     this.cricketsBurstCount++;
-    // Schedule next silent gap of 15-30 seconds randomly!
     this.cricketsNextBurstSec = 15 + Math.random() * 15;
   }
 
@@ -887,7 +1027,6 @@ export class RealAudioEngine {
   private tickAmbientAndSiren(dt: number, speedKmh: number): void {
     this.currentSpeedKmh = Math.max(0, speedKmh);
 
-    // 1. Intermittent Night Crickets Burst Scheduler (ONLY at night, NEVER continuous!)
     if (this.currentWeather === 'night' && this.cricketsEnabled && this.decodedReady) {
       if (this.cricketsBurstRemainingSec > 0) {
         this.cricketsBurstRemainingSec = Math.max(0, this.cricketsBurstRemainingSec - dt);
@@ -907,7 +1046,6 @@ export class RealAudioEngine {
       this.cricketsCurrentGain = 0;
     }
 
-    // 2. Emergency Siren (Police / Ambulance) from genuine recorded horn buffer slices (0 oscillators!)
     if (this.sirenActive && this.ctx && this.sfxBusGain && this.decodedReady) {
       this.sirenTimerSec -= dt;
       if (this.sirenTimerSec <= 0) {
@@ -943,21 +1081,16 @@ export class RealAudioEngine {
     if (!this.ctx || !this.decodedReady) return;
     const now = this.ctx.currentTime;
 
-    // 1. Inside-car rain + gentle windshield wipers ONLY in Rain weather!
     if (this.rainGain) {
       this.rainGain.gain.setTargetAtTime(isRain ? 0.30 : 0.0001, now, 0.45);
     }
     if (this.wiperGain) {
       this.wiperGain.gain.setTargetAtTime(isRain ? 0.13 : 0.0001, now, 0.45);
     }
-
-    // 2. Soft low city street life (walla)
     if (this.wallaGain) {
       const targetWalla = isCity && !isRain ? (isNight ? 0.032 : 0.12) : 0.0001;
       this.wallaGain.gain.setTargetAtTime(targetWalla, now, 0.8);
     }
-
-    // 3. Soft mountain air & calm night breeze (replaces constant insect noise at night!)
     if (this.leavesGain) {
       const targetLeaves = !isRain ? (isMountain ? 0.17 : isNight ? 0.055 : 0.0001) : 0.0001;
       this.leavesGain.gain.setTargetAtTime(targetLeaves, now, 0.8);
@@ -965,7 +1098,7 @@ export class RealAudioEngine {
   }
 
   // =========================================================================
-  // AUTHENTIC SFX: TIRE DRIFT/BRAKE SLIP, DYNAMIC CRASH (0.55s CD), REPAIR & CLEAR HORNS
+  // SFX: TIRE DRIFT/BRAKE SLIP, MULTI-INTENSITY CRASH, HEAVY AIR BRAKE & REPAIR
   // =========================================================================
   updateTireSlip(slipIntensity: number, speedKmh: number): void {
     const active = speedKmh >= 18 && slipIntensity >= 0.14 ? Math.min(1, slipIntensity) : 0;
@@ -984,6 +1117,33 @@ export class RealAudioEngine {
     this.updateTireSlip(speedKmh >= 65 && intensity > 0.5 ? intensity : 0, speedKmh);
   }
 
+  /** Subtle pneumatic air-brake hiss for heavy water tankers & dump trucks! */
+  playAirBrakeRelease(): void {
+    if (this.activeBank !== 'bank_heavy_truck_diesel') return;
+    if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastAirBrakeMs < 1800) return;
+    const buf = this.decodedBuffers.get('air_brake');
+    if (!buf) return;
+
+    this.lastAirBrakeMs = nowMs;
+    const now = this.ctx.currentTime;
+    const dur = Math.min(0.65, buf.duration);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    gain.connect(this.sfxBusGain);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 1.05;
+    src.connect(gain);
+    src.start(now, 0.02, dur);
+    src.stop(now + dur + 0.02);
+  }
+
+  /** Multi-intensity clearly audible collision impact sound (light scrape vs heavy smash!) */
   playCrash(impactSpeedKmh: number): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const nowMs = performance.now();
@@ -993,44 +1153,44 @@ export class RealAudioEngine {
 
     this.lastCrashAtMs = nowMs;
     const now = this.ctx.currentTime;
-    const norm = Math.max(0.15, Math.min(1.0, impactSpeedKmh / 85));
+    const norm = Math.max(0.18, Math.min(1.0, impactSpeedKmh / 78));
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 650 + norm * 1450;
+    filter.frequency.value = 780 + norm * 1750;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.20 + norm * 0.46, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.55, crashBuf.duration));
+    gain.gain.linearRampToValueAtTime(0.28 + norm * 0.56, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.58, crashBuf.duration));
 
     const src = this.ctx.createBufferSource();
     src.buffer = crashBuf;
-    src.playbackRate.value = 0.86 + norm * 0.24 + (Math.random() - 0.5) * 0.06;
+    src.playbackRate.value = 0.84 + norm * 0.26 + (Math.random() - 0.5) * 0.05;
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxBusGain);
     src.start(now);
-    src.stop(now + Math.min(0.60, crashBuf.duration));
+    src.stop(now + Math.min(0.62, crashBuf.duration));
   }
 
-  /** Reactive angry traffic horn when player hits or cuts off an AI traffic car! */
+  /** Reactive angry traffic horn when player hits or cuts off a smart traffic bot! */
   playTrafficAngryHorn(hornType: VehicleHornType): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastTrafficHornMs < 1400) return;
+    if (nowMs - this.lastTrafficHornMs < 1300) return;
     const buf = this.decodedBuffers.get(hornType) ?? this.decodedBuffers.get('horn_car');
     if (!buf) return;
 
     this.lastTrafficHornMs = nowMs;
     const now = this.ctx.currentTime;
     const dur = hornType === 'horn_truck' ? 0.52 : 0.46;
-    const offset = hornType === 'horn_car' ? 1.84 : 0.04;
+    const offset = hornType === 'horn_car' ? 0.94 : 0.04;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.28, now + 0.015);
-    gain.gain.setValueAtTime(0.28, now + dur - 0.05);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.015);
+    gain.gain.setValueAtTime(0.32, now + dur - 0.05);
     gain.gain.linearRampToValueAtTime(0.001, now + dur);
     gain.connect(this.sfxBusGain);
 
@@ -1042,7 +1202,6 @@ export class RealAudioEngine {
     src.stop(now + dur + 0.02);
   }
 
-  /** Clean mechanical wrench/ratchet confirmation from recorded wiper clip (ZERO oscillators!) */
   playRepair(): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const buf = this.decodedBuffers.get('wiper');
@@ -1063,79 +1222,102 @@ export class RealAudioEngine {
   }
 
   /**
-   * 0ms Responsive Clear & Strong Authentic Horn (horn_car / horn_bus / horn_truck):
-   * Stronger natural presence, instant attack on pointerdown & clean instant cutoff on pointerup!
+   * TRUE CONTINUOUS PRESS-AND-HOLD HORN (v8.5-web):
+   * - Quick tap -> crisp "Beep!"
+   * - Continuous hold -> loops seamlessly inside the steady-state horn sustain window
+   *   until finger/key release, then fades out cleanly in 35ms!
    */
   setHorn(active: boolean): void {
     if (active === this.hornActive) return;
     this.hornActive = active;
-    if (!this.ctx || !this.sfxBusGain) return;
 
     if (active) {
+      this.hornPressedAtMs = performance.now();
+      this.lastHornHoldMs = 0;
+
+      // Determine exact steady-state sustain loop window for each horn type
+      let startSec = 0.02;
+      let loopStart = 0.06;
+      let loopEnd = 0.21;
+      let hornVol = 0.62;
+      let pitchRate = 1.0;
+
+      if (this.activeHorn === 'horn_car') {
+        if (this.activeProfile === 'shas_4x4') {
+          startSec = 0.02;
+          loopStart = 0.06;
+          loopEnd = 0.21;
+          hornVol = 0.64;
+          pitchRate = 0.98;
+        } else if (this.activeProfile === 'dabab_mini') {
+          startSec = 0.92;
+          loopStart = 0.96;
+          loopEnd = 1.26;
+          hornVol = 0.56;
+          pitchRate = 1.12;
+        } else {
+          startSec = 0.92;
+          loopStart = 0.96;
+          loopEnd = 1.26;
+          hornVol = 0.60;
+          pitchRate = 1.0;
+        }
+      } else if (this.activeHorn === 'horn_bus') {
+        startSec = 0.04;
+        loopStart = 0.10;
+        loopEnd = 0.96;
+        hornVol = 0.64;
+        pitchRate = 1.0;
+      } else if (this.activeHorn === 'horn_truck') {
+        startSec = 0.02;
+        loopStart = 0.06;
+        loopEnd = 0.24;
+        hornVol = 0.68;
+        pitchRate = 0.96;
+      }
+
+      this.hornLoopWindow = [loopStart, loopEnd];
+      this.hornLooping = true;
+
+      if (!this.ctx || !this.sfxBusGain) return;
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
       const hornBuf = this.decodedBuffers.get(this.activeHorn);
       if (!hornBuf) return;
-      this.stopHornNode();
+      this.stopHornNode(false);
 
-      let offsetSec = 0.03;
-      let durSec = Math.min(0.72, hornBuf.duration - 0.04);
-      let hornVol = 0.58;
-
-      if (this.activeHorn === 'horn_car') {
-        if (this.activeProfile === 'shas_4x4') {
-          offsetSec = 0.04;
-          durSec = 0.58;
-          hornVol = 0.60;
-        } else if (this.activeProfile === 'dabab_mini') {
-          offsetSec = 2.74;
-          durSec = 0.62;
-          hornVol = 0.52;
-        } else {
-          const slots = [0.94, 3.64];
-          offsetSec = slots[this.hornToggleIdx % slots.length];
-          this.hornToggleIdx++;
-          durSec = 0.56;
-          hornVol = 0.58;
-        }
-      } else if (this.activeHorn === 'horn_bus') {
-        offsetSec = 0.04;
-        durSec = 1.22;
-        hornVol = 0.62;
-      } else if (this.activeHorn === 'horn_truck') {
-        offsetSec = 0.03;
-        durSec = Math.min(0.64, hornBuf.duration - 0.04);
-        hornVol = 0.66;
-      }
+      const safeLoopEnd = Math.min(hornBuf.duration - 0.03, loopEnd);
+      const safeLoopStart = Math.min(safeLoopEnd - 0.06, loopStart);
+      const safeStart = Math.min(safeLoopStart, startSec);
 
       const now = this.ctx.currentTime;
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0005, now);
-      gain.gain.linearRampToValueAtTime(hornVol, now + 0.006);
-      gain.gain.setValueAtTime(hornVol, now + Math.max(0.04, durSec - 0.03));
-      gain.gain.linearRampToValueAtTime(0.0005, now + durSec);
+      gain.gain.linearRampToValueAtTime(hornVol, now + 0.010);
 
       const src = this.ctx.createBufferSource();
       src.buffer = hornBuf;
-      src.loop = false;
+      src.loop = true;
+      src.loopStart = Math.max(0.01, safeLoopStart);
+      src.loopEnd = Math.max(src.loopStart + 0.08, safeLoopEnd);
+      src.playbackRate.value = pitchRate;
       src.connect(gain);
       gain.connect(this.sfxBusGain);
-      src.start(now, offsetSec, durSec);
-      src.onended = () => {
-        if (this.hornSource === src) {
-          this.hornSource = null;
-          this.hornGain = null;
-        }
-      };
+      src.start(now, Math.max(0, safeStart));
+
       this.hornSource = src;
       this.hornGain = gain;
     } else {
-      this.stopHornNode();
+      if (this.hornPressedAtMs > 0) {
+        this.lastHornHoldMs = Math.round(performance.now() - this.hornPressedAtMs);
+      }
+      this.hornLooping = false;
+      this.stopHornNode(true);
     }
   }
 
-  private stopHornNode(): void {
+  private stopHornNode(fadeOut = true): void {
     const oldSrc = this.hornSource;
     const oldGain = this.hornGain;
     this.hornSource = null;
@@ -1146,14 +1328,14 @@ export class RealAudioEngine {
         const now = this.ctx.currentTime;
         oldGain.gain.cancelScheduledValues(now);
         oldGain.gain.setValueAtTime(Math.max(0.0005, oldGain.gain.value), now);
-        oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.022);
+        oldGain.gain.linearRampToValueAtTime(0.0001, now + (fadeOut ? 0.035 : 0.012));
       } catch {
         // ignore
       }
     }
     if (oldSrc && this.ctx) {
       try {
-        oldSrc.stop(this.ctx.currentTime + 0.028);
+        oldSrc.stop(this.ctx.currentTime + (fadeOut ? 0.042 : 0.018));
       } catch {
         // already ended
       }
