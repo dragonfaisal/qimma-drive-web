@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BuiltVehicle, createVehicleMesh } from './vehicleModels';
+import { BuiltVehicle, createVehicleInstance } from './vehicleModels';
 import { PlayerController } from './playerController';
 import { makeArabicSignTexture } from '../world/textures';
 
@@ -122,7 +122,7 @@ export class MultiplayerClient {
   ): RemotePeer {
     let peer = this.peers.get(id);
     if (!peer) {
-      const vehicle = createVehicleMesh('shas', 0xf3f5f8, false);
+      const vehicle = createVehicleInstance('shas', 0xf3f5f8, false);
       // Clean Arabic friend tag above friend's Shas
       const tex = makeArabicSignTexture([name], '#0d3b26', '#6ee8a8', '#ffffff', 440, 88);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));

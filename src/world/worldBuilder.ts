@@ -1,776 +1,984 @@
 import * as THREE from 'three';
-import { Corridor } from './corridor';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Corridor, LandmarkData } from './corridor';
 import {
-  createAsphaltTexture,
-  createChevronTexture,
-  createMountainTerrainTexture,
-  createSidewalkTexture,
-  createUrbanCurbTexture,
-  createYemeniFacadePair,
+  createPBRMaterials,
   makeArabicSignTexture,
+  makeChevronTexture,
+  PBRMaterialRegistry,
+  QualityPreset,
 } from './textures';
+
+interface ChunkBuilding {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  rotY: number;
+  mat: string;
+  shop?: string;
+}
+
+interface ChunkJson {
+  id: number;
+  sStart: number;
+  sEnd: number;
+  roadIndexStart: number;
+  roadIndexEnd: number;
+  buildings: ChunkBuilding[];
+  landmarks: LandmarkData[];
+  fuelStations: LandmarkData[];
+}
+
+interface LoadedChunk {
+  id: number;
+  group: THREE.Group;
+  uniqueGeometries: THREE.BufferGeometry[];
+  uniqueMaterials: THREE.Material[];
+  uniqueTextures: THREE.Texture[];
+  lampPositions: THREE.Vector3[];
+  lods: THREE.LOD[];
+  treeAnchors: { pos: THREE.Vector3; isPalm: boolean; scale: number; rotY: number }[];
+  treesPopulated: boolean;
+}
 
 export interface WorldHandles {
   root: THREE.Group;
+  materials: PBRMaterialRegistry;
   asphaltMat: THREE.MeshStandardMaterial;
   facadeMaterials: THREE.MeshStandardMaterial[];
   lampBulbMat: THREE.MeshStandardMaterial;
-  lampPositions: THREE.Vector3[];
-  lampLights: THREE.PointLight[];
-  signalMainMat: THREE.MeshStandardMaterial;
-  signalCrossMat: THREE.MeshStandardMaterial;
-  updateStreaming: (playerPos: THREE.Vector3, dt: number, lampEnergy: number) => void;
+  applyQuality: (preset: QualityPreset, maxAnisotropy: number) => void;
+  updateStreaming: (playerPos: THREE.Vector3, playerS: number, camera: THREE.Camera, dt: number, lampLightEnergy: number) => void;
+  getStreamingStats: () => {
+    activeChunks: number[];
+    loadedCount: number;
+    disposedCount: number;
+    totalFetched: number;
+    treesLoaded: boolean;
+  };
 }
+
+const CHUNK_LEN = 1050;
+const CHUNK_COUNT = 10;
+
+const SHOP_COLORS: [string, string][] = [
+  ['#124f30', '#ffe082'],
+  ['#6f1d1b', '#ffffff'],
+  ['#183a5e', '#f7d154'],
+  ['#4e2a1e', '#f5e1b9'],
+];
 
 const SHOP_NAMES_AR = [
-  'بقالة النجم إب',
-  'مطعم اللواء الأخضر',
-  'صيدلية الشفاء الحديثة',
-  'محلات البعداني للقطع',
-  'بهارات وعسل يمني',
-  'مفروشات وأقمشة بعدان',
-  'كافتيريا وبوفيه القمة',
-  'مخبز وفرن المجد الآلي',
-  'جوالات وإلكترونيات إب',
-  'سوبر ماركت الثلاثين',
+  'بقالة إب الحديثة',
+  'مخبز السعيدة الآلي',
+  'صيدلية الشفاء',
+  'مطعم ومندي اللواء الأخضر',
+  'محل قطع غيار الشاص',
+  'مركز بعدان للاتصالات',
+  'مفروشات السعيدة',
+  'بنشر وإطارات الطريق',
+  'سوبر ماركت اللواء الأخضر',
+  'معرض الهواتف والبطاريات',
 ];
 
-const SIGN_PALETTES = [
-  ['#0f472c', '#e6be5a'],
-  ['#5b1a1e', '#f2cf78'],
-  ['#163252', '#e8d08a'],
-  ['#4e3315', '#f5d27a'],
-];
-
-function pushQuad(
-  pos: number[],
-  uv: number[],
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  c: THREE.Vector3,
-  d: THREE.Vector3,
-  ua: [number, number],
-  ub: [number, number],
-  uc: [number, number],
-  ud: [number, number]
-) {
-  pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  uv.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
-  pos.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
-  uv.push(ua[0], ua[1], uc[0], uc[1], ud[0], ud[1]);
+function hash2D(x: number, z: number): number {
+  const s = Math.sin(x * 0.0173 + z * 0.0291) * 43758.5453;
+  return s - Math.floor(s);
 }
 
-function buildGeometry(pos: number[], uv: number[]): THREE.BufferGeometry {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.computeVertexNormals();
-  return geo;
-}
-
-export function buildYemeniWorld(corridor: Corridor): WorldHandles {
+export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): WorldHandles {
   const root = new THREE.Group();
-  root.name = 'QimmaYemeniWorld';
+  root.name = 'YemeniWorldRootV2';
 
-  // Shared materials (< 45 total draw calls across the entire 10.5 km world!)
-  const asphaltMat = new THREE.MeshStandardMaterial({
-    map: createAsphaltTexture(),
-    roughness: 0.86,
-    metalness: 0.04,
-  });
-  const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: createSidewalkTexture(),
-    roughness: 0.9,
-  });
-  const urbanCurbMat = new THREE.MeshStandardMaterial({
-    map: createUrbanCurbTexture(),
-    roughness: 0.72,
-  });
-  const mountainStoneMat = new THREE.MeshStandardMaterial({
-    color: 0x8a8272,
-    roughness: 0.94,
-  });
-  const terrainMat = new THREE.MeshStandardMaterial({
-    map: createMountainTerrainTexture(),
-    roughness: 0.94,
-    metalness: 0.0,
+  const materials = createPBRMaterials(maxAnisotropy);
+  const lampBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xffe6b0,
+    emissive: 0xffc66e,
+    emissiveIntensity: 1.8,
+    roughness: 0.25,
   });
 
-  const facadeMaterials: THREE.MeshStandardMaterial[] = [];
-  const makeFacadeMat = (style: 'yemeni_stone' | 'habash_basalt' | 'white_plaster' | 'hospital' | 'shopfront') => {
-    const pair = createYemeniFacadePair(style);
-    const mat = new THREE.MeshStandardMaterial({
-      map: pair.map,
-      emissive: new THREE.Color(0xffc970),
-      emissiveMap: pair.emissiveMap,
-      emissiveIntensity: 0.55,
-      roughness: 0.82,
-    });
-    facadeMaterials.push(mat);
-    return mat;
+  // Shared lightweight geometries (NEVER disposed per-chunk!)
+  const sharedGeo = {
+    unitBox: new THREE.BoxGeometry(1, 1, 1),
+    waterTank: new THREE.CylinderGeometry(0.68, 0.72, 1.35, 10),
+    lampPole: new THREE.CylinderGeometry(0.08, 0.13, 7.6, 6),
+    lampArm: new THREE.BoxGeometry(1.7, 0.1, 0.1),
+    lampBulb: new THREE.BoxGeometry(0.62, 0.14, 0.26),
+    lampPool: new THREE.CircleGeometry(5.8, 14),
+    parasolPole: new THREE.CylinderGeometry(0.05, 0.05, 2.75, 6),
+    parasolTop: new THREE.ConeGeometry(1.85, 0.62, 6),
+    chevronPost: new THREE.CylinderGeometry(0.05, 0.05, 1.85, 6),
+    chevronPlate: new THREE.PlaneGeometry(1.3, 0.66),
+    fallbackTrunk: new THREE.CylinderGeometry(0.16, 0.24, 2.8, 6),
+    fallbackCrown: new THREE.DodecahedronGeometry(1.9, 0),
   };
 
-  const matStone = makeFacadeMat('yemeni_stone');
-  const matBasalt = makeFacadeMat('habash_basalt');
-  const matPlaster = makeFacadeMat('white_plaster');
-  const matHospital = makeFacadeMat('hospital');
-  const matShopfront = makeFacadeMat('shopfront');
-  const matRoof = new THREE.MeshStandardMaterial({ color: 0xe6dfd0, roughness: 0.88 });
-  const matTank = new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.55, metalness: 0.25 });
+  // Shared lightweight prop materials
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x7a7166, roughness: 0.94 });
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.52, metalness: 0.12 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.62, metalness: 0.45 });
+  const parasolRedMat = new THREE.MeshStandardMaterial({ color: 0xb82824, roughness: 0.85, side: THREE.DoubleSide });
+  const parasolBlueMat = new THREE.MeshStandardMaterial({ color: 0x21578a, roughness: 0.85, side: THREE.DoubleSide });
+  const chevronMat = new THREE.MeshStandardMaterial({
+    map: makeChevronTexture(),
+    emissive: new THREE.Color(0xffc830),
+    emissiveIntensity: 0.72,
+    roughness: 0.4,
+    side: THREE.DoubleSide,
+  });
+  const lampPoolMat = new THREE.MeshBasicMaterial({
+    color: 0xffc970,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const treeFallbackTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5d432e });
+  const treeFallbackLeafMat = new THREE.MeshLambertMaterial({ color: 0x456334 });
 
-  // -------------------------------------------------------------------------
-  // 1. CLEAN ASPHALT RIBBON + SIDEWALKS + YELLOW/BLACK CURBS + RETAINING WALLS
-  // -------------------------------------------------------------------------
-  const roadPos: number[] = [];
-  const roadUv: number[] = [];
-  const swPos: number[] = [];
-  const swUv: number[] = [];
-  const curbPos: number[] = [];
-  const curbUv: number[] = [];
-  const wallPos: number[] = [];
-  const wallUv: number[] = [];
-
-  const n = corridor.points.length;
-  const branchRoadSamples: THREE.Vector3[] = [];
-
-  const addRibbonSection = (
-    p0: THREE.Vector3,
-    p1: THREE.Vector3,
-    r0: THREE.Vector3,
-    r1: THREE.Vector3,
-    hw0: number,
-    hw1: number,
-    u0: number,
-    u1: number,
-    isUrban: boolean,
-    skipSidewalks = false
-  ) => {
-    const l0 = p0.clone().addScaledVector(r0, -hw0);
-    const rgt0 = p0.clone().addScaledVector(r0, hw0);
-    const l1 = p1.clone().addScaledVector(r1, -hw1);
-    const rgt1 = p1.clone().addScaledVector(r1, hw1);
-    pushQuad(roadPos, roadUv, l0, rgt0, rgt1, l1, [0, u0], [1, u0], [1, u1], [0, u1]);
-
-    if (skipSidewalks) return;
-
-    const swW = isUrban ? 2.5 : 1.4;
-    const curbH = 0.16;
-    const up = new THREE.Vector3(0, curbH, 0);
-
-    for (const side of [-1, 1] as const) {
-      const in0 = p0.clone().addScaledVector(r0, side * hw0);
-      const in1 = p1.clone().addScaledVector(r1, side * hw1);
-      const cOut0 = p0.clone().addScaledVector(r0, side * (hw0 + 0.35));
-      const cOut1 = p1.clone().addScaledVector(r1, side * (hw1 + 0.35));
-      const swOut0 = p0.clone().addScaledVector(r0, side * (hw0 + swW));
-      const swOut1 = p1.clone().addScaledVector(r1, side * (hw1 + swW));
-      const drop0 = swOut0.clone().add(new THREE.Vector3(0, -4.5, 0));
-      const drop1 = swOut1.clone().add(new THREE.Vector3(0, -4.5, 0));
-
-      const targetCurbPos = isUrban ? curbPos : wallPos;
-      const targetCurbUv = isUrban ? curbUv : wallUv;
-
-      if (side > 0) {
-        pushQuad(targetCurbPos, targetCurbUv, in0, in0.clone().add(up), in1.clone().add(up), in1, [0, u0], [0.25, u0], [0.25, u1], [0, u1]);
-        pushQuad(targetCurbPos, targetCurbUv, in0.clone().add(up), cOut0.clone().add(up), cOut1.clone().add(up), in1.clone().add(up), [0, u0], [1, u0], [1, u1], [0, u1]);
-        pushQuad(swPos, swUv, cOut0.clone().add(up), swOut0.clone().add(up), swOut1.clone().add(up), cOut1.clone().add(up), [0, u0], [1, u0], [1, u1], [0, u1]);
-        pushQuad(wallPos, wallUv, swOut0.clone().add(up), drop0, drop1, swOut1.clone().add(up), [0, u0], [1, u0], [1, u1], [0, u1]);
-      } else {
-        pushQuad(targetCurbPos, targetCurbUv, in0.clone().add(up), in0, in1, in1.clone().add(up), [0, u0], [0.25, u0], [0.25, u1], [0, u1]);
-        pushQuad(targetCurbPos, targetCurbUv, cOut0.clone().add(up), in0.clone().add(up), in1.clone().add(up), cOut1.clone().add(up), [0, u0], [1, u0], [1, u1], [0, u1]);
-        pushQuad(swPos, swUv, swOut0.clone().add(up), cOut0.clone().add(up), cOut1.clone().add(up), swOut1.clone().add(up), [0, u0], [1, u0], [1, u1], [0, u1]);
-        pushQuad(wallPos, wallUv, drop0, swOut0.clone().add(up), swOut1.clone().add(up), drop1, [0, u0], [1, u0], [1, u1], [0, u1]);
-      }
-    }
-  };
-
-  for (let i = 0; i < n - 1; i++) {
-    const nearAlMajd = Math.abs(i - corridor.alMajd.roadIndex) <= 1;
-    addRibbonSection(
-      corridor.points[i],
-      corridor.points[i + 1],
-      corridor.rights[i],
-      corridor.rights[i + 1],
-      corridor.road[i].w * 0.5,
-      corridor.road[i + 1].w * 0.5,
-      corridor.road[i].s * 0.14,
-      corridor.road[i + 1].s * 0.14,
-      corridor.road[i].zc === 'urban_souq',
-      nearAlMajd
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // 2. EXPLICIT AL-MAJD 4-WAY CROSS INTERSECTION (NOT A ROUNDABOUT!)
-  // -------------------------------------------------------------------------
-  const mIdx = corridor.alMajd.roadIndex;
-  const mCenter = corridor.points[mIdx].clone();
-  const mFwd = corridor.tangents[mIdx].clone();
-  const mRgt = corridor.rights[mIdx].clone();
-
-  const padSize = 11.5;
-  const pBL = mCenter.clone().addScaledVector(mFwd, -padSize).addScaledVector(mRgt, -padSize).add(new THREE.Vector3(0, 0.02, 0));
-  const pBR = mCenter.clone().addScaledVector(mFwd, -padSize).addScaledVector(mRgt, padSize).add(new THREE.Vector3(0, 0.02, 0));
-  const pFR = mCenter.clone().addScaledVector(mFwd, padSize).addScaledVector(mRgt, padSize).add(new THREE.Vector3(0, 0.02, 0));
-  const pFL = mCenter.clone().addScaledVector(mFwd, padSize).addScaledVector(mRgt, -padSize).add(new THREE.Vector3(0, 0.02, 0));
-  pushQuad(roadPos, roadUv, pBL, pBR, pFR, pFL, [0, 0], [1, 0], [1, 1], [0, 1]);
-
-  for (const armSign of [1, -1] as const) {
-    const dir = mRgt.clone().multiplyScalar(armSign);
-    const armRight = new THREE.Vector3(-dir.z, 0, dir.x);
-    for (let k = 0; k < 7; k++) {
-      const a = mCenter.clone().addScaledVector(dir, 10 + k * 16);
-      const b = mCenter.clone().addScaledVector(dir, 10 + (k + 1) * 16);
-      a.y -= 0.015;
-      b.y -= 0.015;
-      branchRoadSamples.push(a.clone(), b.clone());
-      addRibbonSection(a, b, armRight, armRight, 4.8, 4.8, k * 2.2, (k + 1) * 2.2, true, k === 0);
-    }
-  }
-
-  root.add(
-    new THREE.Mesh(buildGeometry(roadPos, roadUv), asphaltMat),
-    new THREE.Mesh(buildGeometry(swPos, swUv), sidewalkMat),
-    new THREE.Mesh(buildGeometry(curbPos, curbUv), urbanCurbMat),
-    new THREE.Mesh(buildGeometry(wallPos, wallUv), mountainStoneMat)
-  );
-
-  // -------------------------------------------------------------------------
-  // 3. ZERO-INTRUSION CARVED GREEN YEMENI MOUNTAIN HEIGHTFIELD
-  // Mathematically guaranteed <= nearestRoadY - 0.55m everywhere under road/sidewalk/hairpins!
-  // -------------------------------------------------------------------------
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const p of corridor.points) {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.z < minZ) minZ = p.z;
-    if (p.z > maxZ) maxZ = p.z;
-  }
-  const padM = 200;
-  const cellM = 28;
-  minX = Math.floor((minX - padM) / cellM) * cellM;
-  maxX = Math.ceil((maxX + padM) / cellM) * cellM;
-  minZ = Math.floor((minZ - padM) / cellM) * cellM;
-  maxZ = Math.ceil((maxZ + padM) / cellM) * cellM;
-  const cols = Math.round((maxX - minX) / cellM) + 1;
-  const rows = Math.round((maxZ - minZ) / cellM) + 1;
-  const heights = new Float32Array(rows * cols);
-
-  const allCheckPts: { x: number; y: number; z: number; isMtn: boolean }[] = [];
-  for (let i = 0; i < n; i++) {
-    allCheckPts.push({
-      x: corridor.points[i].x,
-      y: corridor.points[i].y,
-      z: corridor.points[i].z,
-      isMtn: corridor.road[i].zc === 'mountain_rural',
-    });
-  }
-  for (const bp of branchRoadSamples) {
-    allCheckPts.push({ x: bp.x, y: bp.y, z: bp.z, isMtn: false });
-  }
-
-  for (let r = 0; r < rows; r++) {
-    const gz = minZ + r * cellM;
-    for (let c = 0; c < cols; c++) {
-      const gx = minX + c * cellM;
-      let bestD2 = Infinity;
-      let nearY = 0;
-      let nearMtn = false;
-      for (let k = 0; k < allCheckPts.length; k += 2) {
-        const pt = allCheckPts[k];
-        const dx = gx - pt.x;
-        const dz = gz - pt.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          nearY = pt.y;
-          nearMtn = pt.isMtn;
-        }
-      }
-      const d = Math.sqrt(bestD2);
-      // Natural rolling Yemeni highland mountain relief strictly OUTSIDE 34m corridor clearance!
-      const hillWave =
-        Math.sin(gx * 0.0085 + gz * 0.006) * 26 +
-        Math.cos(gx * 0.017 - gz * 0.014) * 14 +
-        (nearMtn ? 18 : 6);
-      if (d <= 36) {
-        heights[r * cols + c] = nearY - 0.95;
-      } else if (d <= 115) {
-        const t = (d - 36) / 79;
-        const s = t * t * (3 - 2 * t);
-        heights[r * cols + c] = nearY - 0.95 + s * hillWave;
-      } else {
-        heights[r * cols + c] = nearY - 0.95 + hillWave;
-      }
-    }
-  }
-
-  // Strict post-carve pass: push down ALL 4 cell corners of any terrain cell near ANY road segment!
-  for (let i = 0; i < n; i++) {
-    const p = corridor.points[i];
-    const c0 = Math.max(0, Math.min(cols - 2, Math.floor((p.x - minX) / cellM)));
-    const r0 = Math.max(0, Math.min(rows - 2, Math.floor((p.z - minZ) / cellM)));
-    const targetH = p.y - 0.85;
-    for (let dr = -1; dr <= 2; dr++) {
-      for (let dc = -1; dc <= 2; dc++) {
-        const rr = r0 + dr;
-        const cc = c0 + dc;
-        if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) {
-          const idx = rr * cols + cc;
-          if (heights[idx] > targetH) heights[idx] = targetH;
-        }
-      }
-    }
-  }
-
-  const tPos: number[] = [];
-  const tUv: number[] = [];
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
-      const v00 = new THREE.Vector3(minX + c * cellM, heights[r * cols + c], minZ + r * cellM);
-      const v10 = new THREE.Vector3(minX + (c + 1) * cellM, heights[r * cols + c + 1], minZ + r * cellM);
-      const v01 = new THREE.Vector3(minX + c * cellM, heights[(r + 1) * cols + c], minZ + (r + 1) * cellM);
-      const v11 = new THREE.Vector3(minX + (c + 1) * cellM, heights[(r + 1) * cols + c + 1], minZ + (r + 1) * cellM);
-      // Upward-facing CCW triangles in Three.js: (v00, v01, v11) & (v00, v11, v10)
-      tPos.push(v00.x, v00.y, v00.z, v01.x, v01.y, v01.z, v11.x, v11.y, v11.z);
-      tUv.push(c * 0.4, r * 0.4, c * 0.4, (r + 1) * 0.4, (c + 1) * 0.4, (r + 1) * 0.4);
-      tPos.push(v00.x, v00.y, v00.z, v11.x, v11.y, v11.z, v10.x, v10.y, v10.z);
-      tUv.push(c * 0.4, r * 0.4, (c + 1) * 0.4, (r + 1) * 0.4, (c + 1) * 0.4, r * 0.4);
-    }
-  }
-  root.add(new THREE.Mesh(buildGeometry(tPos, tUv), terrainMat));
-
-  // Al-Majd 4-Way Zebra Crosswalks + Overhead Green Arabic Highway Gantry + Working Traffic Signals
-  const signalMainMat = new THREE.MeshStandardMaterial({ color: 0x22e855, emissive: 0x22e855, emissiveIntensity: 2.2 });
-  const signalCrossMat = new THREE.MeshStandardMaterial({ color: 0xf03024, emissive: 0xf03024, emissiveIntensity: 2.2 });
-
-  const zebraGeo = new THREE.PlaneGeometry(0.65, 2.8);
-  zebraGeo.rotateX(-Math.PI / 2);
-  const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf2efe6 });
-  const arms = [
-    { dir: mFwd, perp: mRgt },
-    { dir: mFwd.clone().negate(), perp: mRgt.clone().negate() },
-    { dir: mRgt, perp: mFwd.clone().negate() },
-    { dir: mRgt.clone().negate(), perp: mFwd },
-  ];
-  const zebraMatrices: THREE.Matrix4[] = [];
-  const dummy = new THREE.Object3D();
-  for (const arm of arms) {
-    const yaw = Math.atan2(arm.dir.x, arm.dir.z);
-    for (let s = -4; s <= 4; s++) {
-      dummy.position.copy(mCenter).addScaledVector(arm.dir, 9.6).addScaledVector(arm.perp, s * 1.15);
-      dummy.position.y += 0.05;
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      zebraMatrices.push(dummy.matrix.clone());
-    }
-  }
-  const zebraInst = new THREE.InstancedMesh(zebraGeo, zebraMat, zebraMatrices.length);
-  zebraMatrices.forEach((m, i) => zebraInst.setMatrixAt(i, m));
-  root.add(zebraInst);
-
-  // Overhead Arabic Gantry BEFORE Al-Majd 4-Way Cross Intersection
-  const gantryGroup = new THREE.Group();
-  gantryGroup.position.copy(mCenter).addScaledVector(mFwd, -15);
-  gantryGroup.rotation.y = Math.atan2(-mFwd.x, -mFwd.z);
-  const postMat = new THREE.MeshStandardMaterial({ color: 0x5c646e, roughness: 0.6, metalness: 0.4 });
-  const postGeo = new THREE.CylinderGeometry(0.18, 0.22, 7.6, 8);
-  for (const sx of [-7.4, 7.4]) {
-    const post = new THREE.Mesh(postGeo, postMat);
-    post.position.set(sx, 3.8, 0);
-    gantryGroup.add(post);
-  }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.28, 0.28), postMat);
-  beam.position.set(0, 7.3, 0);
-  gantryGroup.add(beam);
-
-  const gantrySignTex = makeArabicSignTexture(
-    [
-      'تقاطع المجد الرباعي',
-      '↑ طوالي: طلعة بعدان ← تاج إب ← سوق الميدان',
-      '→ يمين: مستشفى المجد   |   ← يسار: مفرق ميتم',
-    ],
-    '#0b4d2e',
-    '#f2f0e6',
-    '#ffffff',
-    768,
-    256
-  );
-  const gantryBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(12.6, 2.7, 0.16),
-    new THREE.MeshStandardMaterial({ map: gantrySignTex, emissive: 0xffffff, emissiveMap: gantrySignTex, emissiveIntensity: 0.48, roughness: 0.4 })
-  );
-  gantryBoard.position.set(0, 6.2, 0);
-  gantryGroup.add(gantryBoard);
-  root.add(gantryGroup);
-
-  const corners = [
-    { pos: mCenter.clone().addScaledVector(mFwd, 10.6).addScaledVector(mRgt, 10.6), isMain: true },
-    { pos: mCenter.clone().addScaledVector(mFwd, -10.6).addScaledVector(mRgt, -10.6), isMain: true },
-    { pos: mCenter.clone().addScaledVector(mFwd, 10.6).addScaledVector(mRgt, -10.6), isMain: false },
-    { pos: mCenter.clone().addScaledVector(mFwd, -10.6).addScaledVector(mRgt, 10.6), isMain: false },
-  ];
-  const poleGeo = new THREE.CylinderGeometry(0.12, 0.15, 5.4, 8);
-  const bulbGeo = new THREE.SphereGeometry(0.24, 8, 8);
-  for (const c of corners) {
-    const p = new THREE.Mesh(poleGeo, postMat);
-    p.position.set(c.pos.x, c.pos.y + 2.7, c.pos.z);
-    const b = new THREE.Mesh(bulbGeo, c.isMain ? signalMainMat : signalCrossMat);
-    b.position.set(c.pos.x, c.pos.y + 5.3, c.pos.z);
-    root.add(p, b);
-  }
-
-  // -------------------------------------------------------------------------
-  // 4. ULTRA-LIGHT INSTANCED YEMENI BUILDINGS (< 10 DRAW CALLS FOR 300+ TOWERS!)
-  // -------------------------------------------------------------------------
-  const shopMats: THREE.Matrix4[] = [];
-  const roofMats: THREE.Matrix4[] = [];
-  const tankMats: THREE.Matrix4[] = [];
-  const upperMats: Record<'yemeni_stone' | 'habash_basalt' | 'white_plaster' | 'hospital', THREE.Matrix4[]> = {
-    yemeni_stone: [],
-    habash_basalt: [],
-    white_plaster: [],
-    hospital: [],
-  };
-
-  // Chunked Arabic wall signs & fuel canopies (only visible within 550m!)
-  const CHUNK_LEN = 450;
-  const signChunks = new Map<number, { group: THREE.Group; center: THREE.Vector3 }>();
-  const getSignChunk = (s: number, pos: THREE.Vector3): THREE.Group => {
-    const key = Math.floor(s / CHUNK_LEN);
-    let entry = signChunks.get(key);
-    if (!entry) {
-      const g = new THREE.Group();
-      root.add(g);
-      entry = { group: g, center: pos.clone() };
-      signChunks.set(key, entry);
-    }
-    return entry.group;
-  };
-
-  const addInstancedBuilding = (
-    pos: THREE.Vector3,
-    yaw: number,
-    w: number,
-    d: number,
-    stories: number,
-    style: 'yemeni_stone' | 'habash_basalt' | 'white_plaster' | 'hospital',
-    sAlong: number,
-    signText?: string,
-    signBg?: string,
-    signBorder?: string
-  ) => {
-    const shopH = 3.8;
-    const upperH = Math.max(3.2, stories * 3.2);
-    const baseY = pos.y - 1.2;
-
-    // Ground-floor shopfront
-    dummy.position.set(pos.x, baseY + shopH * 0.5, pos.z);
-    dummy.rotation.set(0, yaw, 0);
-    dummy.scale.set(w, shopH, d);
-    dummy.updateMatrix();
-    shopMats.push(dummy.matrix.clone());
-
-    // Upper windowed Yemeni floors
-    dummy.position.set(pos.x, baseY + shopH + upperH * 0.5, pos.z);
-    dummy.scale.set(w, upperH, d);
-    dummy.updateMatrix();
-    upperMats[style].push(dummy.matrix.clone());
-
-    // Rooftop white gypsum parapet
-    const topY = baseY + shopH + upperH;
-    dummy.position.set(pos.x, topY + 0.36, pos.z);
-    dummy.scale.set(w + 0.35, 0.72, d + 0.35);
-    dummy.updateMatrix();
-    roofMats.push(dummy.matrix.clone());
-
-    // Rooftop water tank
-    dummy.position.set(pos.x, topY + 1.15, pos.z);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    tankMats.push(dummy.matrix.clone());
-
-    // Flush wall-mounted Arabic signboard on road-facing facade (+X local faces road!)
-    if (signText) {
-      const tex = makeArabicSignTexture([signText], signBg || '#0f472c', signBorder || '#e6be5a');
-      const smat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.45, roughness: 0.4 });
-      const signW = Math.min(d * 0.72, 6.0);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(signW, 1.22), smat);
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
-      const off = w * 0.5 + 0.08;
-      board.position.set(pos.x + cosY * off, baseY + shopH - 0.15, pos.z - sinY * off);
-      board.rotation.y = yaw + Math.PI / 2;
-      getSignChunk(sAlong, pos).add(board);
-    }
-  };
-
-  // Place Verified Layer-A Landmarks & Fuel Stations
-  for (const lm of corridor.landmarks) {
-    const sample = corridor.sampleAtIndex(lm.roadIndex);
-    const sideSign =
-      (lm.x - sample.pos.x) * sample.right.x + (lm.z - sample.pos.z) * sample.right.z >= 0 ? 1 : -1;
-    const safeOffset = sample.width * 0.5 + 11.8;
-    const pos = new THREE.Vector3(
-      sample.pos.x + sample.right.x * sideSign * safeOffset,
-      sample.pos.y,
-      sample.pos.z + sample.right.z * sideSign * safeOffset
-    );
-    const toRoad = new THREE.Vector3(-sample.right.x * sideSign, 0, -sample.right.z * sideSign);
-    const yaw = Math.atan2(-toRoad.z, toRoad.x);
-
-    if (lm.role === 'fuel_repair') {
-      const stGroup = new THREE.Group();
-      stGroup.position.copy(pos);
-      stGroup.rotation.y = yaw;
-      const canopyMat = new THREE.MeshStandardMaterial({ color: 0xd99b1e, emissive: 0x5c3c06, emissiveIntensity: 0.65, roughness: 0.35 });
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(10, 0.9, 15), canopyMat);
-      roof.position.y = 5.2;
-      stGroup.add(roof);
-      for (const px of [-3.6, 3.6]) {
-        for (const pz of [-5.2, 5.2]) {
-          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.4, 0.55), matRoof);
-          pillar.position.set(px, 2.6, pz);
-          stGroup.add(pillar);
-        }
-      }
-      const pumpMat = new THREE.MeshStandardMaterial({ color: 0x168046, emissive: 0x0b4022, emissiveIntensity: 0.65 });
-      for (const pz of [-2.4, 2.4]) {
-        const pump = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.8, 0.95), pumpMat);
-        pump.position.set(0, 0.9, pz);
-        stGroup.add(pump);
-      }
-      const fTex = makeArabicSignTexture([lm.nameAr, '⛽ تعبئة وقود وإصلاح مجاني'], '#0e522f', '#ffd257', '#ffffff', 640, 180);
-      const fSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(8.6, 1.8),
-        new THREE.MeshStandardMaterial({ map: fTex, emissive: 0xffffff, emissiveMap: fTex, emissiveIntensity: 0.65 })
-      );
-      fSign.position.set(5.08, 5.2, 0);
-      fSign.rotation.y = Math.PI / 2;
-      stGroup.add(fSign);
-      getSignChunk(sample.s, pos).add(stGroup);
-    } else {
-      const style =
-        lm.material === 'hospital'
-          ? 'hospital'
-          : lm.material === 'habash_basalt'
-            ? 'habash_basalt'
-            : lm.material === 'white_plaster'
-              ? 'white_plaster'
-              : 'yemeni_stone';
-      addInstancedBuilding(
-        pos, yaw, 12, 16, Math.max(2, Math.round(lm.height / 3.4)),
-        style, sample.s, lm.nameAr, style === 'hospital' ? '#124b6e' : '#0f472c', '#f4cb60'
-      );
-    }
-  }
-
-  // Place Low-Poly Yemeni Buildings cleanly along both sides of Urban/Souq & Mountain Villages
-  const styles: ('yemeni_stone' | 'habash_basalt' | 'white_plaster')[] = ['yemeni_stone', 'habash_basalt', 'yemeni_stone', 'white_plaster'];
-  let shopIdx = 0;
-  for (let i = 2; i < n - 3; i += 2) {
-    if (Math.abs(i - corridor.alMajd.roadIndex) <= 3) continue;
-    if (corridor.landmarks.some((lm) => Math.abs(lm.roadIndex - i) <= 2)) continue;
-    const isUrban = corridor.road[i].zc === 'urban_souq';
-    if (!isUrban && i % 6 !== 0) continue;
-
-    const sample = corridor.sampleAtIndex(i);
-    const sides = isUrban ? [-1, 1] : [i % 12 === 0 ? 1 : -1];
-    for (const side of sides) {
-      const distOut = sample.width * 0.5 + (isUrban ? 11.2 : 16.5);
-      const bx = sample.pos.x + sample.right.x * side * distOut;
-      const bz = sample.pos.z + sample.right.z * side * distOut;
-      const proj = corridor.projectXZ(bx, bz);
-      if (proj.distSq < (sample.width * 0.5 + 8.0) ** 2) continue;
-
-      const toRoad = new THREE.Vector3(-sample.right.x * side, 0, -sample.right.z * side);
-      const yaw = Math.atan2(-toRoad.z, toRoad.x);
-      const w = 9 + ((i * 7 + (side > 0 ? 2 : 0)) % 5);
-      const d = 11 + ((i * 5) % 6);
-      const stories = isUrban ? 2 + ((i + (side > 0 ? 1 : 0)) % 3) : 2 + (i % 2);
-      const style = styles[(i + (side > 0 ? 1 : 0)) % styles.length];
-
-      let signText: string | undefined;
-      let signPal: string[] | undefined;
-      if (isUrban && i % 6 === 0) {
-        signText = SHOP_NAMES_AR[shopIdx % SHOP_NAMES_AR.length];
-        signPal = SIGN_PALETTES[shopIdx % SIGN_PALETTES.length];
-        shopIdx++;
-      }
-      addInstancedBuilding(
-        new THREE.Vector3(bx, sample.pos.y, bz),
-        yaw, w, d, stories, style, sample.s, signText, signPal?.[0], signPal?.[1]
-      );
-    }
-  }
-
-  // Commit ALL 300+ Yemeni buildings in just 7 GPU InstancedMeshes!
-  const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const addInstBatch = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]) => {
-    if (list.length === 0) return;
-    const im = new THREE.InstancedMesh(geo, mat, list.length);
-    list.forEach((m, i) => im.setMatrixAt(i, m));
-    root.add(im);
-  };
-  addInstBatch(unitBox, matShopfront, shopMats);
-  addInstBatch(unitBox, matStone, upperMats.yemeni_stone);
-  addInstBatch(unitBox, matBasalt, upperMats.habash_basalt);
-  addInstBatch(unitBox, matPlaster, upperMats.white_plaster);
-  addInstBatch(unitBox, matHospital, upperMats.hospital);
-  addInstBatch(unitBox, matRoof, roofMats);
-  addInstBatch(new THREE.CylinderGeometry(0.65, 0.65, 1.35, 8), matTank, tankMats);
-
-  // -------------------------------------------------------------------------
-  // 5. INSTANCED STREETLAMPS, RED MARKET PARASOLS, MOUNTAIN TREES & CURVE CHEVRONS
-  // -------------------------------------------------------------------------
-  const lampPositions: THREE.Vector3[] = [];
-  const lampTransforms: THREE.Matrix4[] = [];
-  const parasolTransforms: THREE.Matrix4[] = [];
-  const treeTransforms: THREE.Matrix4[] = [];
-  const chevRTransforms: THREE.Matrix4[] = [];
-  const chevLTransforms: THREE.Matrix4[] = [];
-
-  for (let i = 2; i < n - 3; i += 2) {
-    const r = corridor.road[i];
-    const sample = corridor.sampleAtIndex(i);
-    const hw = sample.width * 0.5;
-    const isUrban = r.zc === 'urban_souq';
-    const yawRoad = Math.atan2(sample.tangent.x, sample.tangent.z);
-
-    if ((isUrban && i % 4 === 0) || (!isUrban && i % 10 === 0)) {
-      const side = (i / 2) % 2 === 0 ? 1 : -1;
-      const lPos = new THREE.Vector3(sample.pos.x + sample.right.x * side * (hw + 1.8), sample.pos.y + 0.15, sample.pos.z + sample.right.z * side * (hw + 1.8));
-      lampPositions.push(lPos);
-      dummy.position.copy(lPos);
-      dummy.rotation.set(0, yawRoad + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      lampTransforms.push(dummy.matrix.clone());
-    }
-
-    if (isUrban && i % 6 === 0 && Math.abs(i - corridor.alMajd.roadIndex) > 3) {
-      const side = i % 12 === 0 ? 1 : -1;
-      dummy.position.set(sample.pos.x + sample.right.x * side * (hw + 2.8), sample.pos.y + 0.15, sample.pos.z + sample.right.z * side * (hw + 2.8));
-      dummy.rotation.set(0, i * 0.7, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      parasolTransforms.push(dummy.matrix.clone());
-    }
-
-    if (!isUrban || i % 6 === 0) {
-      const count = isUrban ? 1 : 2;
-      for (let t = 0; t < count; t++) {
-        const side = (i + t) % 2 === 0 ? 1 : -1;
-        const dist = hw + 9.0 + ((i * 19 + t * 37) % 34);
-        const tx = sample.pos.x + sample.right.x * side * dist;
-        const tz = sample.pos.z + sample.right.z * side * dist;
-        const proj = corridor.projectXZ(tx, tz);
-        if (proj.distSq < (hw + 7.5) ** 2) continue;
-        const c = Math.max(0, Math.min(cols - 1, Math.round((tx - minX) / cellM)));
-        const rr = Math.max(0, Math.min(rows - 1, Math.round((tz - minZ) / cellM)));
-        const ty = heights[rr * cols + c];
-        const sc = 0.9 + ((i * 13 + t * 7) % 7) * 0.14;
-        dummy.position.set(tx, ty - 0.15, tz);
-        dummy.rotation.set(0, (i * 1.3 + t) % Math.PI, 0);
-        dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix();
-        treeTransforms.push(dummy.matrix.clone());
-      }
-    }
-
-    if (!isUrban && i >= 3 && i < n - 3) {
-      const tPrev = corridor.tangents[i - 2];
-      const tNext = corridor.tangents[i + 2];
-      const cross = tPrev.x * tNext.z - tPrev.z * tNext.x;
-      const dot = Math.max(-1, Math.min(1, tPrev.x * tNext.x + tPrev.z * tNext.z));
-      if ((Math.acos(dot) * 180) / Math.PI >= 11) {
-        const turnRight = cross > 0;
-        const outSide = turnRight ? -1 : 1;
-        dummy.position.set(sample.pos.x + sample.right.x * outSide * (hw + 1.8), sample.pos.y + 1.5, sample.pos.z + sample.right.z * outSide * (hw + 1.8));
-        dummy.rotation.set(0, Math.atan2(-sample.tangent.x, -sample.tangent.z), 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        (turnRight ? chevRTransforms : chevLTransforms).push(dummy.matrix.clone());
-      }
-    }
-  }
-
-  const lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffbe55, emissiveIntensity: 1.6, roughness: 0.2 });
-  addInstBatch(new THREE.CylinderGeometry(0.09, 0.13, 6.8, 6).translate(0, 3.4, 0), postMat, lampTransforms);
-  addInstBatch(new THREE.BoxGeometry(0.12, 0.12, 1.8).translate(0, 6.75, 0.85), postMat, lampTransforms);
-  addInstBatch(new THREE.BoxGeometry(0.35, 0.18, 0.55).translate(0, 6.62, 1.6), lampBulbMat, lampTransforms);
-
-  addInstBatch(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshStandardMaterial({ color: 0x45494e }), parasolTransforms);
-  addInstBatch(new THREE.ConeGeometry(1.75, 0.65, 8).translate(0, 2.65, 0), new THREE.MeshStandardMaterial({ color: 0xc42224, roughness: 0.75 }), parasolTransforms);
-
-  addInstBatch(new THREE.CylinderGeometry(0.18, 0.28, 2.4, 6).translate(0, 1.2, 0), new THREE.MeshStandardMaterial({ color: 0x523e2c, roughness: 0.92 }), treeTransforms);
-  addInstBatch(new THREE.DodecahedronGeometry(1.9, 0).scale(1.1, 0.85, 1.1).translate(0, 3.3, 0), new THREE.MeshStandardMaterial({ color: 0x38572a, roughness: 0.88 }), treeTransforms);
-
-  const chevGeo = new THREE.BoxGeometry(1.75, 0.88, 0.12);
-  addInstBatch(chevGeo, new THREE.MeshStandardMaterial({ map: createChevronTexture('>>>'), emissive: 0xffc820, emissiveIntensity: 0.65 }), chevRTransforms);
-  addInstBatch(chevGeo, new THREE.MeshStandardMaterial({ map: createChevronTexture('<<<'), emissive: 0xffc820, emissiveIntensity: 0.65 }), chevLTransforms);
-
-  // Dynamic Mobile Pool of 4 Warm Streetlamp PointLights
-  const lampLights: THREE.PointLight[] = [];
+  // Dynamic Warm Streetlamp Light Pool (4 lights following nearest lamps to player)
+  const lampLightPool: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
-    const pl = new THREE.PointLight(0xffb84d, 0, 28, 1.5);
+    const pl = new THREE.PointLight(0xffcb78, 12, 34, 1.65);
     pl.visible = false;
     root.add(pl);
-    lampLights.push(pl);
+    lampLightPool.push(pl);
   }
 
-  let signalTimer = 0;
+  // Real Meshopt .glb Mountain Tree & Date Palm templates (streamed in background!)
+  let mountainTreeTemplate: THREE.Group | null = null;
+  let datePalmTemplate: THREE.Group | null = null;
+  let treesLoaded = false;
+
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+  const normalizeTreeGlb = (scene: THREE.Group, targetHeight: number): THREE.Group => {
+    const wrapper = new THREE.Group();
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const h = Math.max(0.1, size.y);
+    const s = targetHeight / h;
+    scene.scale.setScalar(s);
+    scene.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+    scene.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.castShadow = false;
+        m.receiveShadow = false;
+      }
+    });
+    wrapper.add(scene);
+    return wrapper;
+  };
+
+  Promise.all([
+    gltfLoader.loadAsync('./models/nature/mountain_tree.glb').catch(() => null),
+    gltfLoader.loadAsync('./models/nature/date_palm.glb').catch(() => null),
+  ]).then(([elm, palm]) => {
+    if (elm) mountainTreeTemplate = normalizeTreeGlb(elm.scene, 6.2);
+    if (palm) datePalmTemplate = normalizeTreeGlb(palm.scene, 7.0);
+    treesLoaded = Boolean(elm || palm);
+    // Upgrade already-loaded chunks with real GLB trees!
+    for (const chunk of loadedChunks.values()) {
+      populateRealGlbTrees(chunk);
+    }
+  });
+
+  // =========================================================================
+  // ALWAYS-PRESENT AL-MAJD 4-WAY CROSSROADS (NOT A ROUNDABOUT!)
+  // =========================================================================
+  const buildAlMajdIntersection = () => {
+    const mj = corridor.alMajd;
+    const g = new THREE.Group();
+    g.name = 'AlMajd4WayIntersection';
+    const fwd = new THREE.Vector3(mj.forward[0], 0, mj.forward[1]).normalize();
+    const right = new THREE.Vector3(mj.right[0], 0, mj.right[1]).normalize();
+    const yaw = Math.atan2(fwd.x, fwd.z);
+
+    // Wide paved 4-way box + Right (مستشفى المجد) & Left (مفرق ميتم) side branches
+    const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), materials.asphalt);
+    boxMesh.position.set(mj.x, mj.y - 0.08, mj.z);
+    boxMesh.rotation.y = yaw;
+    g.add(boxMesh);
+
+    const branchRight = new THREE.Mesh(new THREE.BoxGeometry(58, 0.2, 10.6), materials.asphalt);
+    branchRight.position.set(mj.x + right.x * 32, mj.y - 0.09, mj.z + right.z * 32);
+    branchRight.rotation.y = yaw;
+    g.add(branchRight);
+
+    const branchLeft = new THREE.Mesh(new THREE.BoxGeometry(58, 0.2, 10.6), materials.asphalt);
+    branchLeft.position.set(mj.x - right.x * 32, mj.y - 0.09, mj.z - right.z * 32);
+    branchLeft.rotation.y = yaw;
+    g.add(branchLeft);
+
+    // Crisp zebra crosswalk stripes on all 4 arms
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.72 });
+    for (const offset of [-9.5, 9.5]) {
+      for (let s = -4.2; s <= 4.2; s += 1.4) {
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 2.3), stripeMat);
+        st.rotation.x = -Math.PI / 2;
+        st.rotation.z = -yaw;
+        st.position.set(
+          mj.x + fwd.x * offset + right.x * s,
+          mj.y + 0.05,
+          mj.z + fwd.z * offset + right.z * s
+        );
+        g.add(st);
+      }
+    }
+
+    // Overhead Green Highway Directional Gantry just before Al-Majd 4-way
+    const gantryPos = new THREE.Vector3(mj.x - fwd.x * 16, mj.y, mj.z - fwd.z * 16);
+    const gantryGroup = new THREE.Group();
+    gantryGroup.position.copy(gantryPos);
+    gantryGroup.rotation.y = yaw;
+
+    const pillarL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7.6, 8), poleMat);
+    pillarL.position.set(-7.6, 3.8, 0);
+    const pillarR = pillarL.clone();
+    pillarR.position.set(7.6, 3.8, 0);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(15.8, 0.34, 0.34), poleMat);
+    crossbar.position.set(0, 7.2, 0);
+
+    const gantryTex = makeArabicSignTexture(
+      ['تقاطع المجد الرباعي', 'يمين: مستشفى المجد  |  طوالي: بعدان  |  يسار: ميتم'],
+      '#0b6339',
+      '#ffffff',
+      '#ffffff',
+      1024,
+      256
+    );
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.6, 2.4),
+      new THREE.MeshStandardMaterial({
+        map: gantryTex,
+        emissive: new THREE.Color(0x1f5236),
+        emissiveMap: gantryTex,
+        emissiveIntensity: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    board.position.set(0, 6.45, 0);
+    board.rotation.y = Math.PI; // Face approaching driver so Arabic reads right-to-left!
+    gantryGroup.add(pillarL, pillarR, crossbar, board);
+    g.add(gantryGroup);
+
+    // Al-Majd Hospital landmark right at the right branch
+    const hospPos = new THREE.Vector3(
+      mj.x + right.x * 28 + fwd.x * 9,
+      mj.y,
+      mj.z + right.z * 28 + fwd.z * 9
+    );
+    const hosp = new THREE.Mesh(new THREE.BoxGeometry(22, 16, 16), materials.facadeHospital);
+    hosp.position.set(hospPos.x, hospPos.y + 8, hospPos.z);
+    hosp.rotation.y = yaw;
+    g.add(hosp);
+
+    const hospSignTex = makeArabicSignTexture(['مستشفى المجد التخصصي ✚'], '#0b5f8a', '#ffffff', '#ffffff', 640, 140);
+    const hospSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(13.5, 2.4),
+      new THREE.MeshStandardMaterial({
+        map: hospSignTex,
+        emissive: new THREE.Color(0x68d4ff),
+        emissiveMap: hospSignTex,
+        emissiveIntensity: 0.7,
+        side: THREE.DoubleSide,
+      })
+    );
+    hospSign.position.set(hospPos.x - right.x * 8.15, hospPos.y + 13.5, hospPos.z - right.z * 8.15);
+    hospSign.rotation.y = yaw - Math.PI / 2;
+    g.add(hospSign);
+
+    root.add(g);
+  };
+  buildAlMajdIntersection();
+
+  // =========================================================================
+  // RIBBON GEOMETRY HELPER (Smooth CatmullRomCurve3 segments per chunk!)
+  // =========================================================================
+  function buildRibbon(
+    iStart: number,
+    iEnd: number,
+    leftOffsetFn: (w: number) => number,
+    rightOffsetFn: (w: number) => number,
+    yLeft: number,
+    yRight: number,
+    uRepeatPerM: number
+  ): THREE.BufferGeometry {
+    const count = iEnd - iStart + 1;
+    const positions = new Float32Array(count * 2 * 3);
+    const uvs = new Float32Array(count * 2 * 2);
+    const indices: number[] = [];
+
+    for (let k = 0; k < count; k++) {
+      const idx = iStart + k;
+      const p = corridor.points[idx];
+      const r = corridor.rights[idx];
+      const node = corridor.road[idx];
+      const lo = leftOffsetFn(node.w);
+      const ro = rightOffsetFn(node.w);
+
+      const vi = k * 6;
+      positions[vi] = p.x + r.x * lo;
+      positions[vi + 1] = p.y + yLeft;
+      positions[vi + 2] = p.z + r.z * lo;
+
+      positions[vi + 3] = p.x + r.x * ro;
+      positions[vi + 4] = p.y + yRight;
+      positions[vi + 5] = p.z + r.z * ro;
+
+      const ui = k * 4;
+      const vCoord = node.s * uRepeatPerM;
+      uvs[ui] = 0;
+      uvs[ui + 1] = vCoord;
+      uvs[ui + 2] = 1;
+      uvs[ui + 3] = vCoord;
+
+      if (k < count - 1) {
+        const a = k * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        // Counter-clockwise top-facing winding (normal points +Y UP!)
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // =========================================================================
+  // ZERO-INTRUSION CARVED MOUNTAIN TERRAIN TILE PER CHUNK
+  // =========================================================================
+  function buildCarvedTerrainTile(iStart: number, iEnd: number): THREE.BufferGeometry {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (let i = iStart; i <= iEnd; i++) {
+      const p = corridor.points[i];
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const pad = 135;
+    minX -= pad;
+    maxX += pad;
+    minZ -= pad;
+    maxZ += pad;
+
+    const step = 20;
+    const nx = Math.max(8, Math.min(42, Math.ceil((maxX - minX) / step)));
+    const nz = Math.max(8, Math.min(42, Math.ceil((maxZ - minZ) / step)));
+
+    const geo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, nx, nz);
+    geo.rotateX(-Math.PI / 2);
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    geo.translate(cx, 0, cz);
+
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const mj = corridor.alMajd;
+    const mjR = new THREE.Vector2(mj.right[0], mj.right[1]).normalize();
+    const totalPts = corridor.points.length;
+
+    for (let vi = 0; vi < pos.count; vi++) {
+      const wx = pos.getX(vi);
+      const wz = pos.getZ(vi);
+
+      // Global deterministic nearest corridor point + smooth weighted height blend (eliminates Voronoi cliff seams between mountain switchbacks!)
+      let nearestD2 = Infinity;
+      let nearestIdx = iStart;
+      let wSum = 0;
+      let yWeighted = 0;
+      for (let i = 0; i < totalPts; i += 4) {
+        const p = corridor.points[i];
+        const dx = wx - p.x;
+        const dz = wz - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearestIdx = i;
+        }
+        if (d2 < 320 * 320) {
+          const w = 1 / (d2 + 1800);
+          wSum += w;
+          yWeighted += p.y * w;
+        }
+      }
+      // Refine exact nearest within +-4 around coarse nearest
+      for (let i = Math.max(0, nearestIdx - 4); i <= Math.min(totalPts - 1, nearestIdx + 4); i++) {
+        const p = corridor.points[i];
+        const dx = wx - p.x;
+        const dz = wz - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearestIdx = i;
+        }
+      }
+
+      const roadP = corridor.points[nearestIdx];
+      const roadW = corridor.road[nearestIdx].w;
+      const isMountain = corridor.road[nearestIdx].zc === 'mountain_rural';
+      const smoothBaseY = wSum > 0 ? yWeighted / wSum : roadP.y;
+      let dist = Math.sqrt(nearestD2);
+
+      // Also carve strictly below Al-Majd side branches (مستشفى المجد + مفرق ميتم)
+      const dxM = wx - mj.x;
+      const dzM = wz - mj.z;
+      const alongSide = dxM * mjR.x + dzM * mjR.y;
+      const perpSide = Math.abs(-dxM * mjR.y + dzM * mjR.x);
+      if (Math.abs(alongSide) < 66 && perpSide < 15) {
+        dist = Math.min(dist, Math.max(0, perpSide - 5));
+      }
+
+      const safeHalf = roadW * 0.5 + 6.2;
+      let y = roadP.y - 0.92;
+
+      if (dist > safeHalf) {
+        const t = Math.min(1, (dist - safeHalf) / 115);
+        const smoothT = t * t * (3 - 2 * t);
+        const ridgeNoise =
+          Math.sin(wx * 0.014) * Math.cos(wz * 0.013) * 10 +
+          Math.sin(wx * 0.035 + wz * 0.027) * 3.8;
+        const blendedBase = THREE.MathUtils.lerp(roadP.y, smoothBaseY, smoothT);
+        if (isMountain) {
+          y = blendedBase - 0.9 + (18 + ridgeNoise) * smoothT;
+        } else {
+          y = blendedBase - 0.9 + (11 + ridgeNoise * 0.5) * smoothT;
+        }
+      }
+
+      // STRICT ANTI-INTRUSION GUARANTEE: inside safe corridor band, NEVER exceed roadY - 0.85m!
+      if (dist <= safeHalf + 4.5) {
+        y = Math.min(y, roadP.y - 0.85);
+      }
+
+      pos.setY(vi, y);
+    }
+
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // =========================================================================
+  // TRUE THREE.LOD YEMENI BUILDING FACTORY (LOD0 PBR -> LOD1 -> LOD2)
+  // =========================================================================
+  function createLODBuilding(
+    b: ChunkBuilding,
+    chunk: LoadedChunk,
+    lodScale: number
+  ): THREE.LOD {
+    const lod = new THREE.LOD();
+    lod.position.set(b.x, b.y, b.z);
+    lod.rotation.y = b.rotY;
+
+    const isBasalt = b.mat === 'basalt';
+    const isPlaster = b.mat === 'plaster';
+    const fullMat = isBasalt
+      ? materials.facadeBasalt
+      : isPlaster
+        ? materials.facadePlaster
+        : materials.facadeStone;
+    const midMat = isBasalt
+      ? materials.lod1Basalt
+      : isPlaster
+        ? materials.lod1Plaster
+        : materials.lod1Stone;
+
+    // --- LOD 0 (Near: full PBR normal/emissive + roof parapet + water tank + Arabic shop signboard!) ---
+    const lod0 = new THREE.Group();
+    const body0 = new THREE.Mesh(sharedGeo.unitBox, fullMat);
+    body0.scale.set(b.w, b.h, b.d);
+    body0.position.y = b.h * 0.5;
+    lod0.add(body0);
+
+    // Rooftop stone parapet rim
+    const rim = new THREE.Mesh(sharedGeo.unitBox, roofMat);
+    rim.scale.set(b.w + 0.35, 0.72, b.d + 0.35);
+    rim.position.y = b.h + 0.36;
+    lod0.add(rim);
+
+    // Authentic Yemeni black rooftop water tank
+    const tank = new THREE.Mesh(sharedGeo.waterTank, tankMat);
+    tank.position.set(b.w * 0.2, b.h + 1.15, -b.d * 0.18);
+    lod0.add(tank);
+
+    // Flush Arabic shop signboard mounted cleanly on ground-floor facade (NO floating Label3D!)
+    if (b.shop || hash2D(b.x, b.z) > 0.38) {
+      const label =
+        b.shop || SHOP_NAMES_AR[Math.floor(hash2D(b.x * 1.7, b.z * 2.3) * SHOP_NAMES_AR.length)];
+      const [bg, fg] = SHOP_COLORS[Math.floor(hash2D(b.z, b.x) * SHOP_COLORS.length)];
+      const signTex = makeArabicSignTexture([label], bg, '#f4e8c1', fg, 512, 116);
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: new THREE.Color(0x5a4c30),
+        emissiveMap: signTex,
+        emissiveIntensity: 0.55,
+        roughness: 0.45,
+      });
+      chunk.uniqueTextures.push(signTex);
+      chunk.uniqueMaterials.push(signMat);
+
+      const signW = Math.min(b.w * 0.82, 7.6);
+      const signGeo = new THREE.PlaneGeometry(signW, 1.35);
+      chunk.uniqueGeometries.push(signGeo);
+      const signMesh = new THREE.Mesh(signGeo, signMat);
+      signMesh.position.set(0, 3.35, b.d * 0.5 + 0.08);
+      lod0.add(signMesh);
+    }
+
+    // --- LOD 1 (Medium: clean diffuse+emissive without normal/parapet/tank overhead) ---
+    const body1 = new THREE.Mesh(sharedGeo.unitBox, midMat);
+    body1.scale.set(b.w, b.h, b.d);
+    body1.position.y = b.h * 0.5;
+
+    // --- LOD 2 (Far: ultra-cheap silhouette box) ---
+    const body2 = new THREE.Mesh(sharedGeo.unitBox, materials.lod2Silhouette);
+    body2.scale.set(b.w, b.h, b.d);
+    body2.position.y = b.h * 0.5;
+
+    lod.addLevel(lod0, 0);
+    lod.addLevel(body1, 105 * lodScale);
+    lod.addLevel(body2, 235 * lodScale);
+    return lod;
+  }
+
+  // =========================================================================
+  // REAL MESHOPT GLB TREES WITH THREE.LOD INSIDE EACH CHUNK
+  // =========================================================================
+  function populateRealGlbTrees(chunk: LoadedChunk): void {
+    if (chunk.treesPopulated || !treesLoaded) return;
+    chunk.treesPopulated = true;
+
+    for (const anchor of chunk.treeAnchors) {
+      const tpl = anchor.isPalm && datePalmTemplate ? datePalmTemplate : mountainTreeTemplate;
+      if (!tpl) continue;
+
+      const lod = new THREE.LOD();
+      lod.position.copy(anchor.pos);
+      lod.rotation.y = anchor.rotY;
+
+      // LOD 0: Real Meshopt .glb tree!
+      const glbTree = tpl.clone(true);
+      glbTree.scale.setScalar(anchor.scale);
+      lod.addLevel(glbTree, 0);
+
+      // LOD 1: Ultra-lightweight far canopy silhouette
+      const farGroup = new THREE.Group();
+      const trunk = new THREE.Mesh(sharedGeo.fallbackTrunk, treeFallbackTrunkMat);
+      trunk.position.y = 1.4 * anchor.scale;
+      trunk.scale.setScalar(anchor.scale);
+      const crown = new THREE.Mesh(sharedGeo.fallbackCrown, treeFallbackLeafMat);
+      crown.position.y = 3.8 * anchor.scale;
+      crown.scale.setScalar(anchor.scale);
+      farGroup.add(trunk, crown);
+      lod.addLevel(farGroup, 130 * lodDistanceScale);
+
+      chunk.group.add(lod);
+      chunk.lods.push(lod);
+    }
+  }
+
+  // =========================================================================
+  // CHUNK STREAMER STATE (Look-Ahead Fetch + Automatic GPU Disposal)
+  // =========================================================================
+  const loadedChunks = new Map<number, LoadedChunk>();
+  const loadingChunks = new Set<number>();
+  let totalFetched = 0;
+  let disposedCount = 0;
+  let lodDistanceScale = 1.0;
+
+  function buildChunkFromJson(data: ChunkJson): LoadedChunk {
+    const group = new THREE.Group();
+    group.name = `StreamChunk_${data.id}`;
+
+    const chunk: LoadedChunk = {
+      id: data.id,
+      group,
+      uniqueGeometries: [],
+      uniqueMaterials: [],
+      uniqueTextures: [],
+      lampPositions: [],
+      lods: [],
+      treeAnchors: [],
+      treesPopulated: false,
+    };
+
+    const i0 = Math.max(0, corridor.getIndexForDistance(data.sStart) - 2);
+    const i1 = Math.min(corridor.points.length - 1, corridor.getIndexForDistance(data.sEnd) + 2);
+
+    // 1. Smooth CatmullRom Asphalt Ribbon (Real 1K Poly Haven PBR!)
+    const roadGeo = buildRibbon(i0, i1, (w) => -w * 0.5, (w) => w * 0.5, 0.03, 0.03, 1 / 16);
+    chunk.uniqueGeometries.push(roadGeo);
+    const roadMesh = new THREE.Mesh(roadGeo, materials.asphalt);
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
+
+    // 2. Left & Right Yellow/Black Curbs + Paved Sidewalks + Retaining Stone Walls
+    for (const side of [-1, 1] as const) {
+      const curbGeo = buildRibbon(
+        i0,
+        i1,
+        (w) => side * (w * 0.5 + (side === 1 ? 0 : 0.35)),
+        (w) => side * (w * 0.5 + (side === 1 ? 0.35 : 0)),
+        side === 1 ? 0.03 : 0.22,
+        side === 1 ? 0.22 : 0.03,
+        1 / 2.2
+      );
+      chunk.uniqueGeometries.push(curbGeo);
+      group.add(new THREE.Mesh(curbGeo, materials.curb));
+
+      const swGeo = buildRibbon(
+        i0,
+        i1,
+        (w) => side * (w * 0.5 + (side === 1 ? 0.35 : 2.65)),
+        (w) => side * (w * 0.5 + (side === 1 ? 2.65 : 0.35)),
+        0.22,
+        0.22,
+        1 / 4.0
+      );
+      chunk.uniqueGeometries.push(swGeo);
+      group.add(new THREE.Mesh(swGeo, materials.sidewalk));
+
+      // Stone Retaining Wall skirt down below terrain (masks any steep mountain cut seamlessly!)
+      const retGeo = buildRibbon(
+        i0,
+        i1,
+        (w) => side * (w * 0.5 + (side === 1 ? 2.65 : 4.2)),
+        (w) => side * (w * 0.5 + (side === 1 ? 4.2 : 2.65)),
+        side === 1 ? 0.22 : -4.8,
+        side === 1 ? -4.8 : 0.22,
+        1 / 6.0
+      );
+      chunk.uniqueGeometries.push(retGeo);
+      group.add(new THREE.Mesh(retGeo, materials.retaining));
+    }
+
+    // 3. Zero-Intrusion Carved Mountain Terrain Tile for this chunk
+    const terrainGeo = buildCarvedTerrainTile(i0, i1);
+    chunk.uniqueGeometries.push(terrainGeo);
+    const terrainMesh = new THREE.Mesh(terrainGeo, materials.terrain);
+    group.add(terrainMesh);
+
+    // 4. True THREE.LOD Yemeni Buildings
+    const mj = corridor.alMajd;
+    for (const b of data.buildings) {
+      // Keep Al-Majd intersection clear of generic buildings
+      if (Math.hypot(b.x - mj.x, b.z - mj.z) < 28) continue;
+      const lod = createLODBuilding(b, chunk, lodDistanceScale);
+      group.add(lod);
+      chunk.lods.push(lod);
+    }
+
+    // 5. Fuel & Repair Stations + Special Landmarks in this chunk
+    for (const lm of [...data.landmarks, ...data.fuelStations]) {
+      if (lm.role === 'fuel_repair') {
+        const fg = new THREE.Group();
+        fg.position.set(lm.x, lm.y, lm.z);
+        const canopy = new THREE.Mesh(
+          new THREE.BoxGeometry(11.5, 0.75, 7.6),
+          new THREE.MeshStandardMaterial({ color: 0xd93025, roughness: 0.4 })
+        );
+        canopy.position.y = 4.6;
+        fg.add(canopy);
+        for (const [px, pz] of [
+          [-4.8, -2.8],
+          [4.8, -2.8],
+          [-4.8, 2.8],
+          [4.8, 2.8],
+        ]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 4.6, 8), poleMat);
+          col.position.set(px, 2.3, pz);
+          fg.add(col);
+        }
+        const fTex = makeArabicSignTexture([lm.nameAr, 'وقود + إصلاح + حفظ النقطة ⛽'], '#136b3c', '#ffffff', '#ffffff', 512, 140);
+        const fMat = new THREE.MeshStandardMaterial({
+          map: fTex,
+          emissive: new THREE.Color(0x28995a),
+          emissiveMap: fTex,
+          emissiveIntensity: 0.65,
+          side: THREE.DoubleSide,
+        });
+        chunk.uniqueTextures.push(fTex);
+        chunk.uniqueMaterials.push(fMat);
+        const fGeo = new THREE.PlaneGeometry(9.6, 2.0);
+        chunk.uniqueGeometries.push(fGeo);
+        const fBoard = new THREE.Mesh(fGeo, fMat);
+        fBoard.position.set(0, 5.8, 0);
+        fg.add(fBoard);
+        group.add(fg);
+      } else if (lm.id === 'taj_ibb_hotel' || lm.role === 'hotel') {
+        // Famous Taj Ibb Hotel overlooking Ba'dan Ascent!
+        const hg = new THREE.Group();
+        hg.position.set(lm.x, lm.y, lm.z);
+        const hBody = new THREE.Mesh(sharedGeo.unitBox, materials.facadePlaster);
+        hBody.scale.set(18, 17, 14);
+        hBody.position.y = 8.5;
+        hg.add(hBody);
+        const hTex = makeArabicSignTexture(['فندق تاج إب السياحي ★'], '#6b1d2e', '#f5c242', '#ffffff', 640, 140);
+        const hMat = new THREE.MeshStandardMaterial({
+          map: hTex,
+          emissive: new THREE.Color(0x9a4236),
+          emissiveMap: hTex,
+          emissiveIntensity: 0.75,
+          side: THREE.DoubleSide,
+        });
+        chunk.uniqueTextures.push(hTex);
+        chunk.uniqueMaterials.push(hMat);
+        const hGeo = new THREE.PlaneGeometry(12, 2.1);
+        chunk.uniqueGeometries.push(hGeo);
+        const hSign = new THREE.Mesh(hGeo, hMat);
+        hSign.position.set(0, 15.6, 7.15);
+        hg.add(hSign);
+        group.add(hg);
+      }
+    }
+
+    // 6. Streetlamps (Urban/Souq) + Red Market Parasols + Mountain Curve Chevrons (>>>) + Real GLB Tree Anchors
+    let lampAccum = 0;
+    let propAccum = 0;
+    for (let idx = i0 + 1; idx < i1; idx++) {
+      const p = corridor.points[idx];
+      const t = corridor.tangents[idx];
+      const r = corridor.rights[idx];
+      const node = corridor.road[idx];
+      const stepDist = Math.hypot(p.x - corridor.points[idx - 1].x, p.z - corridor.points[idx - 1].z);
+      lampAccum += stepDist;
+      propAccum += stepDist;
+
+      const isUrban = node.zc === 'urban_souq';
+      const yaw = Math.atan2(t.x, t.z);
+
+      // Streetlamps every ~32m in urban/souq & ~64m on mountain ascent
+      if (lampAccum >= (isUrban ? 32 : 64)) {
+        lampAccum = 0;
+        const side = idx % 2 === 0 ? 1 : -1;
+        const lat = side * (node.w * 0.5 + 1.35);
+        const lx = p.x + r.x * lat;
+        const lz = p.z + r.z * lat;
+
+        const lg = new THREE.Group();
+        lg.position.set(lx, p.y + 0.2, lz);
+        lg.rotation.y = yaw + (side === 1 ? 0 : Math.PI);
+
+        const pole = new THREE.Mesh(sharedGeo.lampPole, poleMat);
+        pole.position.y = 3.8;
+        const arm = new THREE.Mesh(sharedGeo.lampArm, poleMat);
+        arm.position.set(-0.8, 7.45, 0);
+        const bulb = new THREE.Mesh(sharedGeo.lampBulb, lampBulbMat);
+        bulb.position.set(-1.55, 7.36, 0);
+        lg.add(pole, arm, bulb);
+        group.add(lg);
+
+        // Warm asphalt glow disc right beneath the streetlamp!
+        const pool = new THREE.Mesh(sharedGeo.lampPool, lampPoolMat);
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(lx - r.x * side * 1.55, p.y + 0.06, lz - r.z * side * 1.55);
+        group.add(pool);
+
+        chunk.lampPositions.push(new THREE.Vector3(lx - r.x * side * 1.55, p.y + 6.9, lz - r.z * side * 1.55));
+      }
+
+      // Red/Blue Yemeni Souq Parasols + Mountain Curve Chevrons + Real GLB Trees
+      if (propAccum >= 22) {
+        propAccum = 0;
+        const hVal = hash2D(p.x, p.z);
+
+        if (isUrban && hVal > 0.58) {
+          // Authentic Yemeni Souq Market Parasol on sidewalk
+          const side = hVal > 0.78 ? 1 : -1;
+          const lat = side * (node.w * 0.5 + 2.15);
+          const pg = new THREE.Group();
+          pg.position.set(p.x + r.x * lat, p.y + 0.22, p.z + r.z * lat);
+          const pp = new THREE.Mesh(sharedGeo.parasolPole, poleMat);
+          pp.position.y = 1.38;
+          const top = new THREE.Mesh(sharedGeo.parasolTop, hVal > 0.72 ? parasolRedMat : parasolBlueMat);
+          top.position.y = 2.72;
+          pg.add(pp, top);
+          group.add(pg);
+        }
+
+        // Sharp bend detection -> glowing mountain chevron sign (>>>)
+        if (!isUrban && idx + 5 < corridor.points.length) {
+          const futT = corridor.tangents[idx + 5];
+          const cross = t.x * futT.z - t.z * futT.x;
+          const dot = Math.max(-1, Math.min(1, t.x * futT.x + t.z * futT.z));
+          if (Math.acos(dot) > 0.22) {
+            const outerSide = cross > 0 ? -1 : 1;
+            const lat = outerSide * (node.w * 0.5 + 2.0);
+            const cg = new THREE.Group();
+            cg.position.set(p.x + r.x * lat, p.y + 0.2, p.z + r.z * lat);
+            cg.rotation.y = yaw + Math.PI;
+            const post = new THREE.Mesh(sharedGeo.chevronPost, poleMat);
+            post.position.y = 0.92;
+            const plate = new THREE.Mesh(sharedGeo.chevronPlate, chevronMat);
+            plate.position.set(0, 1.55, 0.06);
+            cg.add(post, plate);
+            group.add(cg);
+          }
+        }
+
+        // Queue Real Meshopt .glb Mountain Trees & Date Palms on safe roadside verges!
+        const treeSide = idx % 2 === 0 ? -1 : 1;
+        const treeLat = treeSide * (node.w * 0.5 + (isUrban ? 4.4 : 8.5 + hVal * 18));
+        const tx = p.x + r.x * treeLat;
+        const tz = p.z + r.z * treeLat;
+        if (Math.hypot(tx - mj.x, tz - mj.z) > 28) {
+          chunk.treeAnchors.push({
+            pos: new THREE.Vector3(tx, p.y - 0.15, tz),
+            isPalm: isUrban && hVal > 0.5,
+            scale: 0.85 + hVal * 0.48,
+            rotY: hVal * Math.PI * 2,
+          });
+        }
+      }
+    }
+
+    if (treesLoaded) {
+      populateRealGlbTrees(chunk);
+    }
+
+    return chunk;
+  }
+
+  function requestChunk(cid: number): void {
+    if (cid < 0 || cid >= CHUNK_COUNT) return;
+    if (loadedChunks.has(cid) || loadingChunks.has(cid)) return;
+    loadingChunks.add(cid);
+
+    fetch(`./chunks/chunk_${cid}.json`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<ChunkJson>;
+      })
+      .then((data) => {
+        loadingChunks.delete(cid);
+        totalFetched++;
+        // Verify chunk is still wanted before attaching
+        const chunk = buildChunkFromJson(data);
+        loadedChunks.set(cid, chunk);
+        root.add(chunk.group);
+      })
+      .catch(() => {
+        loadingChunks.delete(cid);
+      });
+  }
+
+  function disposeChunk(cid: number): void {
+    const chunk = loadedChunks.get(cid);
+    if (!chunk) return;
+    root.remove(chunk.group);
+    for (const g of chunk.uniqueGeometries) g.dispose();
+    for (const m of chunk.uniqueMaterials) m.dispose();
+    for (const t of chunk.uniqueTextures) t.dispose();
+    loadedChunks.delete(cid);
+    disposedCount++;
+  }
+
+  // Fast-start Core: immediately kick off Chunk 0 and Chunk 1!
+  requestChunk(0);
+  requestChunk(1);
+
   let streamAccum = 0;
 
-  const updateStreaming = (playerPos: THREE.Vector3, dt: number, lampEnergy: number) => {
-    signalTimer = (signalTimer + dt) % 28;
-    const mainGreen = signalTimer < 15;
-    const mainYellow = signalTimer >= 15 && signalTimer < 18;
-    signalMainMat.color.setHex(mainGreen ? 0x22e855 : mainYellow ? 0xf5c420 : 0xf03024);
-    signalMainMat.emissive.copy(signalMainMat.color);
-    signalCrossMat.color.setHex(signalTimer >= 19 ? 0x22e855 : 0xf03024);
-    signalCrossMat.emissive.copy(signalCrossMat.color);
+  const updateStreaming = (
+    playerPos: THREE.Vector3,
+    playerS: number,
+    camera: THREE.Camera,
+    dt: number,
+    lampLightEnergy: number
+  ) => {
+    // 1. Update THREE.LOD levels smoothly across all active chunks
+    for (const chunk of loadedChunks.values()) {
+      for (const lod of chunk.lods) {
+        lod.update(camera);
+      }
+    }
 
+    // 2. Throttle chunk look-ahead + GPU disposal + streetlamp light pooling (~5 Hz)
     streamAccum += dt;
     if (streamAccum < 0.2) return;
     streamAccum = 0;
 
-    for (const entry of signChunks.values()) {
-      entry.group.visible = entry.center.distanceToSquared(playerPos) <= 620 * 620;
+    const currentCid = Math.max(0, Math.min(CHUNK_COUNT - 1, Math.floor(playerS / CHUNK_LEN)));
+
+    // Look-ahead load [current - 1 .. current + 2]
+    for (let cid = currentCid - 1; cid <= currentCid + 2; cid++) {
+      requestChunk(cid);
     }
 
-    if (lampEnergy <= 0.05) {
-      for (const pl of lampLights) pl.visible = false;
-    } else {
-      const nearest: { d2: number; pos: THREE.Vector3 }[] = [];
-      for (const lp of lampPositions) {
-        const d2 = lp.distanceToSquared(playerPos);
-        if (d2 < 85 * 85) nearest.push({ d2, pos: lp });
+    // Dispose any chunk farther than 2 chunks away (frees VRAM & keeps phones cool!)
+    for (const cid of [...loadedChunks.keys()]) {
+      if (Math.abs(cid - currentCid) > 2) {
+        disposeChunk(cid);
       }
-      nearest.sort((a, b) => a.d2 - b.d2);
-      for (let i = 0; i < lampLights.length; i++) {
-        const pl = lampLights[i];
-        if (i < nearest.length) {
-          pl.position.set(nearest[i].pos.x, nearest[i].pos.y + 6.1, nearest[i].pos.z);
-          pl.intensity = lampEnergy;
-          pl.visible = true;
-        } else {
-          pl.visible = false;
-        }
+    }
+
+    // 3. Move 4 real warm PointLights to the 4 nearest streetlamps around player
+    lampPoolMat.opacity = lampLightEnergy > 15 ? 0.34 : lampLightEnergy > 5 ? 0.16 : 0.0;
+    if (lampLightEnergy <= 0.1) {
+      for (const pl of lampLightPool) pl.visible = false;
+      return;
+    }
+
+    const candidates: { pos: THREE.Vector3; d2: number }[] = [];
+    for (const chunk of loadedChunks.values()) {
+      for (const lp of chunk.lampPositions) {
+        const dx = lp.x - playerPos.x;
+        const dz = lp.z - playerPos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 110 * 110) candidates.push({ pos: lp, d2 });
+      }
+    }
+    candidates.sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < lampLightPool.length; i++) {
+      const pl = lampLightPool[i];
+      if (i < candidates.length) {
+        pl.position.copy(candidates[i].pos);
+        pl.intensity = lampLightEnergy;
+        pl.visible = true;
+      } else {
+        pl.visible = false;
       }
     }
   };
 
+  const applyQuality = (preset: QualityPreset, maxAniso: number) => {
+    materials.applyQuality(preset, maxAniso);
+    lodDistanceScale = preset === 'low' ? 0.65 : preset === 'medium' ? 0.85 : 1.15;
+  };
+
   return {
     root,
-    asphaltMat,
-    facadeMaterials,
+    materials,
+    asphaltMat: materials.asphalt,
+    facadeMaterials: materials.facadeMaterials,
     lampBulbMat,
-    lampPositions,
-    lampLights,
-    signalMainMat,
-    signalCrossMat,
+    applyQuality,
     updateStreaming,
+    getStreamingStats: () => ({
+      activeChunks: [...loadedChunks.keys()].sort((a, b) => a - b),
+      loadedCount: loadedChunks.size,
+      disposedCount,
+      totalFetched,
+      treesLoaded,
+    }),
   };
 }

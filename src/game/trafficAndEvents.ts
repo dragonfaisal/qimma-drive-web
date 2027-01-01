@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Corridor } from '../world/corridor';
-import { BuiltVehicle, createVehicleMesh, createWarningTriangle, VehicleKind } from './vehicleModels';
+import { BuiltVehicle, createVehicleInstance, createWarningTriangle, VehicleKind } from './vehicleModels';
 import { PlayerController } from './playerController';
 
 interface TrafficAgent {
@@ -20,13 +20,13 @@ interface StaticEvent {
   bannerAr: string;
 }
 
-const PRESETS: { kind: VehicleKind; paint: number; speed: number }[] = [
-  { kind: 'farza_bus', paint: 0xf4f4f0, speed: 10.5 },
-  { kind: 'hilux', paint: 0xdce0e5, speed: 13.0 },
-  { kind: 'taxi', paint: 0xf2bf24, speed: 13.5 },
+const PRESETS: { kind: VehicleKind; paint: number | null; speed: number }[] = [
+  { kind: 'farza_bus', paint: null, speed: 10.5 },
+  { kind: 'hilux', paint: null, speed: 13.0 },
+  { kind: 'taxi', paint: null, speed: 13.5 },
   { kind: 'shas', paint: 0xd0b888, speed: 12.6 },
   { kind: 'water_tanker', paint: 0xe6e8ec, speed: 8.6 },
-  { kind: 'sedan', paint: 0x324b6b, speed: 13.8 },
+  { kind: 'sedan', paint: null, speed: 13.8 },
 ];
 
 export class TrafficAndEvents {
@@ -44,17 +44,17 @@ export class TrafficAndEvents {
 
   private buildTrafficPool(): void {
     const n = this.corridor.points.length;
-    const spawnBase = this.corridor.checkpoints[0]?.roadIndex ?? 12;
+    const spawnBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    // 10 clean lane-following Yemeni vehicles strictly spaced >= 4 steps (~56m) apart!
+    // 10 clean lane-following Yemeni GLB vehicles strictly spaced >= 8 steps (~52m) apart!
     for (let i = 0; i < 10; i++) {
       const preset = PRESETS[i % PRESETS.length];
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const rank = Math.floor(i / 2);
-      const offset = (i % 4 < 2 ? 1 : -1) * (rank + 1) * 4;
-      const splineIdx = Math.max(4, Math.min(n - 6, spawnBase + offset));
+      const offset = (i % 4 < 2 ? 1 : -1) * (rank + 1) * 9;
+      const splineIdx = Math.max(8, Math.min(n - 12, spawnBase + offset));
 
-      const vehicle = createVehicleMesh(preset.kind, preset.paint, false);
+      const vehicle = createVehicleInstance(preset.kind, preset.paint, false);
       this.root.add(vehicle.root);
 
       const ag: TrafficAgent = {
@@ -74,28 +74,27 @@ export class TrafficAndEvents {
 
   private buildLiveRoadEvents(): void {
     const n = this.corridor.points.length;
-    const startBase = this.corridor.checkpoints[0]?.roadIndex ?? 12;
+    const startBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
     // Event 1: «🎉 زفة عرس قدامك» — 3-car Yemeni wedding convoy with festive roof ribbons & blinking hazards!
     const ribbonMat = new THREE.MeshStandardMaterial({ color: 0xe6294b, emissive: 0x701022, emissiveIntensity: 0.6 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xf7c93b, emissive: 0x805d08, emissiveIntensity: 0.7 });
-    const weddingStart = Math.min(n - 20, startBase + 14);
+    const weddingStart = Math.min(n - 40, startBase + 28);
 
     for (let k = 0; k < 3; k++) {
       const kind: VehicleKind = k === 0 ? 'shas' : 'sedan';
-      const paint = k === 0 ? 0xf6f7fa : k === 1 ? 0xd9c28f : 0x26486e;
-      const v = createVehicleMesh(kind, paint, false);
-      // Festive Yemeni wedding hood/roof ribbons
+      const paint = k === 0 ? 0xf6f7fa : null;
+      const v = createVehicleInstance(kind, paint, false);
       const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 2.2), ribbonMat);
-      rib1.position.set(-0.32, 1.82, -0.3);
+      rib1.position.set(-0.32, 1.88, -0.3);
       const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 2.2), goldMat);
-      rib2.position.set(0.32, 1.82, -0.3);
+      rib2.position.set(0.32, 1.88, -0.3);
       v.bodyGroup.add(rib1, rib2);
       this.root.add(v.root);
 
       const ag: TrafficAgent = {
         vehicle: v,
-        splineIdx: weddingStart - k * 1.15,
+        splineIdx: weddingStart - k * 2.4,
         direction: 1,
         speed: 8.8,
         targetSpeed: 8.8,
@@ -108,17 +107,17 @@ export class TrafficAndEvents {
       this.placeAgent(ag);
     }
 
-    // Event 2: «⚠ سيارة خربانة قدامك بمثلث تحذير» (two clear locations: Ibb urban + Ba'dan ascent!)
-    const breakdownIndices = [Math.min(n - 10, startBase + 26), Math.floor(n * 0.45)];
+    // Event 2: «⚠ سيارة خربانة قدامك بمثلث تحذير»
+    const breakdownIndices = [Math.min(n - 20, startBase + 54), Math.floor(n * 0.45)];
     for (const bi of breakdownIndices) {
       const sample = this.corridor.sampleAtIndex(bi);
       const carPos = sample.pos.clone().addScaledVector(sample.right, sample.width * 0.5 - 1.35);
       const yaw = Math.atan2(-sample.tangent.x, -sample.tangent.z);
 
-      const car = createVehicleMesh('sedan', 0x8f2924, false);
+      const car = createVehicleInstance('sedan', null, false);
       car.root.position.copy(carPos).add(new THREE.Vector3(0, 0.02, 0));
       car.root.rotation.y = yaw;
-      car.brakeLightMat.emissiveIntensity = 2.6;
+      car.brakeLightMat.emissiveIntensity = 2.8;
       this.root.add(car.root);
 
       // Glowing Red Reflective Warning Triangle placed clearly behind the broken-down car!
@@ -154,10 +153,10 @@ export class TrafficAndEvents {
       if (distPlayer > 360) {
         // Recycle into a guaranteed clear slot near the player
         for (let attempt = 0; attempt < 10; attempt++) {
-          const offset = (Math.random() > 0.4 ? 1 : -1) * (8 + Math.floor(Math.random() * 14));
-          const cand = Math.max(3, Math.min(maxIdx - 3, Math.floor(player.roadIndex) + offset));
+          const offset = (Math.random() > 0.4 ? 1 : -1) * (16 + Math.floor(Math.random() * 26));
+          const cand = Math.max(6, Math.min(maxIdx - 6, Math.floor(player.roadIndex) + offset));
           const clear = this.agents.every(
-            (o) => o === ag || o.direction !== ag.direction || Math.abs(o.splineIdx - cand) >= 2.5
+            (o) => o === ag || o.direction !== ag.direction || Math.abs(o.splineIdx - cand) >= 5.5
           );
           if (clear) {
             ag.splineIdx = cand;
@@ -176,8 +175,8 @@ export class TrafficAndEvents {
       for (const other of this.agents) {
         if (other === ag || other.direction !== ag.direction) continue;
         const ahead = (other.splineIdx - ag.splineIdx) * ag.direction;
-        if (ahead > 0 && ahead < 2.2) {
-          desired = ahead < 1.15 ? 0 : Math.min(desired, other.speed * 0.8);
+        if (ahead > 0 && ahead < 4.8) {
+          desired = ahead < 2.4 ? 0 : Math.min(desired, other.speed * 0.8);
         }
       }
 
@@ -212,15 +211,15 @@ export class TrafficAndEvents {
       }
 
       ag.speed = THREE.MathUtils.lerp(ag.speed, desired, Math.min(1, cdt * 5.5));
-      ag.splineIdx += ((ag.speed * cdt) / 14.5) * ag.direction;
+      ag.splineIdx += ((ag.speed * cdt) / 6.5) * ag.direction;
       if (ag.splineIdx >= maxIdx) {
-        ag.splineIdx = maxIdx - 0.6;
+        ag.splineIdx = maxIdx - 1.2;
         ag.direction = -1;
-      } else if (ag.splineIdx <= 2) {
-        ag.splineIdx = 2.6;
+      } else if (ag.splineIdx <= 4) {
+        ag.splineIdx = 5.2;
         ag.direction = 1;
       }
-      ag.wheelSpin += (ag.speed / 0.38) * cdt;
+      ag.wheelSpin += (ag.speed / 0.39) * cdt;
       this.placeAgent(ag);
     }
 
@@ -229,9 +228,9 @@ export class TrafficAndEvents {
     let bestDist = 115;
 
     for (const wc of this.weddingCars) {
-      wc.splineIdx += (wc.speed * cdt) / 14.5;
-      if (wc.splineIdx >= maxIdx) wc.splineIdx = 4;
-      wc.wheelSpin += (wc.speed / 0.38) * cdt;
+      wc.splineIdx += (wc.speed * cdt) / 6.5;
+      if (wc.splineIdx >= maxIdx) wc.splineIdx = 8;
+      wc.wheelSpin += (wc.speed / 0.39) * cdt;
       wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink ? 3.2 : 0.4;
       this.placeAgent(wc);
 

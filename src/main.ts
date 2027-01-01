@@ -2,37 +2,92 @@ import './styles/index.css';
 import * as THREE from 'three';
 import { Corridor } from './world/corridor';
 import { buildYemeniWorld } from './world/worldBuilder';
-import { PlayerController } from './game/playerController';
+import { QualityPreset } from './world/textures';
+import {
+  getLoadedVehicleModels,
+  preloadCoreVehicle,
+  preloadTrafficVehicles,
+  setVehicleContactShadowTexture,
+} from './game/vehicleModels';
+import { CameraMode, PlayerController } from './game/playerController';
 import { WeatherId, WeatherSystem } from './game/weather';
 import { TrafficAndEvents } from './game/trafficAndEvents';
-import { CalmAudioEngine } from './game/audio';
+import { RealAudioEngine } from './game/audio';
 import { MultiTouchControls } from './game/controls';
 import { MultiplayerClient } from './game/multiplayer';
 
-// Register lightweight PWA Service Worker
+// Register Cache-First PWA Service Worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 
+// =========================================================================
+// SAFE WEBGL RENDERER INIT (WebGL2 -> WebGL1 Fallback + Graceful Error UI)
+// =========================================================================
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: window.devicePixelRatio <= 1.25,
-  powerPreference: 'high-performance',
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+
+function createSafeRenderer(targetCanvas: HTMLCanvasElement): {
+  renderer: THREE.WebGLRenderer;
+  contextLabel: string;
+} | null {
+  try {
+    const renderer = new THREE.WebGLRenderer({
+      canvas: targetCanvas,
+      antialias: (window.devicePixelRatio || 1) <= 1.25,
+      powerPreference: 'high-performance',
+    });
+    const isWebGL2 = renderer.capabilities.isWebGL2;
+    return { renderer, contextLabel: isWebGL2 ? 'webgl2' : 'webgl1' };
+  } catch {
+    // Explicit WebGL1 context fallback if WebGL2 fails on older mobile GPU drivers
+    try {
+      const gl1 =
+        (targetCanvas.getContext('webgl') as WebGLRenderingContext | null) ||
+        (targetCanvas.getContext('experimental-webgl') as WebGLRenderingContext | null);
+      if (!gl1) return null;
+      const renderer = new THREE.WebGLRenderer({
+        canvas: targetCanvas,
+        context: gl1,
+        antialias: false,
+      });
+      return { renderer, contextLabel: 'webgl1-fallback' };
+    } catch {
+      return null;
+    }
+  }
+}
+
+const initRes = createSafeRenderer(canvas);
+if (!initRes) {
+  document.getElementById('webgl-error')?.classList.remove('hidden');
+  throw new Error('WebGL context unavailable on this device.');
+}
+
+const { renderer, contextLabel } = initRes;
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.2, 1100);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1100);
 
+// 1. Build Smooth CatmullRomCurve3 Corridor & Progressive Chunk Streamer (Real 1K WebP PBR!)
 const corridor = new Corridor();
-const world = buildYemeniWorld(corridor);
+const world = buildYemeniWorld(corridor, maxAniso);
 scene.add(world.root);
+
+// Share soft contact shadow WebP texture with all GLB vehicles!
+setVehicleContactShadowTexture(world.materials.contactShadowTex);
+
+// 2. Fast-Start Core: preload Player Shas 4x4 GLB immediately, then traffic GLBs in background!
+preloadCoreVehicle().finally(() => {
+  preloadTrafficVehicles();
+});
 
 const player = new PlayerController(corridor, canvas);
 scene.add(player.vehicle.root);
@@ -41,21 +96,93 @@ const weather = new WeatherSystem(scene);
 const traffic = new TrafficAndEvents(corridor);
 scene.add(traffic.root);
 
-const audio = new CalmAudioEngine();
+// 3. Real CC0 MP3 Audio Engine (ZERO OscillatorNode!)
+const audio = new RealAudioEngine();
 const controls = new MultiTouchControls();
 const mp = new MultiplayerClient();
 scene.add(mp.root);
 
-// Apply default Golden Ibb Sunset (غروب إب الذهبي)!
+// =========================================================================
+// QUALITY SETTINGS (تلقائي / منخفض / متوسط / عالٍ) + SMART DPR THROTTLING
+// =========================================================================
+const QUALITY_LABELS_AR: Record<QualityPreset, string> = {
+  auto: '⚙ تلقائي',
+  low: '⚙ منخفض',
+  medium: '⚙ متوسط',
+  high: '⚙ عالٍ',
+};
+
+let currentQuality: QualityPreset = 'auto';
+try {
+  const saved = localStorage.getItem('qimmadrive_quality') as QualityPreset | null;
+  if (saved && saved in QUALITY_LABELS_AR) currentQuality = saved;
+} catch {
+  // ignore storage restrictions
+}
+
+const btnQuality = document.getElementById('btn-quality') as HTMLButtonElement;
+const qualityModal = document.getElementById('quality-modal')!;
+const qualityStatsEl = document.getElementById('quality-stats')!;
+const qualityBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.quality-opt'));
+
+function applyQualityPreset(preset: QualityPreset): void {
+  currentQuality = preset;
+  try {
+    localStorage.setItem('qimmadrive_quality', preset);
+  } catch {
+    // ignore
+  }
+
+  const nativeDpr = window.devicePixelRatio || 1;
+  const isSmallScreen = window.innerWidth <= 920;
+  let targetDpr = Math.min(nativeDpr, 1.5);
+  if (preset === 'low') targetDpr = Math.min(nativeDpr, 1.0);
+  else if (preset === 'medium') targetDpr = Math.min(nativeDpr, 1.35);
+  else if (preset === 'high') targetDpr = Math.min(nativeDpr, 2.0);
+  else targetDpr = Math.min(nativeDpr, isSmallScreen ? 1.35 : 1.75);
+
+  renderer.setPixelRatio(targetDpr);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  world.applyQuality(preset, maxAniso);
+
+  btnQuality.textContent = QUALITY_LABELS_AR[preset];
+  for (const b of qualityBtns) {
+    b.classList.toggle('is-selected', b.dataset.quality === preset);
+  }
+}
+
+applyQualityPreset(currentQuality);
+
+btnQuality.addEventListener('click', () => {
+  audio.unlock();
+  const st = world.getStreamingStats();
+  qualityStatsEl.textContent = `القطع النشطة: [${st.activeChunks.join(', ')}] | المفرّغة من الذاكرة: ${st.disposedCount} | DPR: ${renderer.getPixelRatio().toFixed(2)}`;
+  qualityModal.classList.remove('hidden');
+});
+document.getElementById('quality-close')!.addEventListener('click', () => qualityModal.classList.add('hidden'));
+for (const b of qualityBtns) {
+  b.addEventListener('click', () => {
+    const q = (b.dataset.quality || 'auto') as QualityPreset;
+    applyQualityPreset(q);
+    qualityModal.classList.add('hidden');
+  });
+}
+
+// =========================================================================
+// HUD, WEATHER, MULTI-TOUCH & MULTIPLAYER WIRING
+// =========================================================================
 const btnWeather = document.getElementById('btn-weather') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
 const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 
-btnWeather.textContent = weather.apply('sunset', world, player);
+const setWeatherState = (id: WeatherId) => {
+  btnWeather.textContent = weather.apply(id, world, player);
+  audio.setRain(id === 'rain');
+};
+setWeatherState('sunset'); // Default: Golden Ibb Sunset (غروب إب الذهبي)!
 
-// HUD DOM references
 const zoneNameEl = document.getElementById('zone-name')!;
 const metaElevEl = document.getElementById('meta-elev')!;
 const metaFuelEl = document.getElementById('meta-fuel')!;
@@ -67,11 +194,9 @@ const speedValEl = document.getElementById('speed-val')!;
 const gearBadgeEl = document.getElementById('gear-badge')!;
 const rpmFillEl = document.getElementById('rpm-fill') as HTMLElement;
 
-// Minimap 2D Canvas
 const minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
 const mmCtx = minimapCanvas.getContext('2d')!;
 
-// Toast message override (e.g. Fuel/Repair checkpoint!)
 let toastText = '';
 let toastTimer = 0;
 player.onRefuelToast = (msg) => {
@@ -79,7 +204,6 @@ player.onRefuelToast = (msg) => {
   toastTimer = 4.5;
 };
 
-// Wire Multi-Touch, Shortcuts, Buttons & Calm Audio
 controls.onFirstInteract = () => audio.unlock();
 controls.onHornStart = () => {
   traffic.onPlayerHorn(player.pos);
@@ -101,6 +225,7 @@ const doToggleMute = () => {
 const doCycleWeather = () => {
   audio.unlock();
   btnWeather.textContent = weather.cycle(world, player);
+  audio.setRain(weather.current === 'rain');
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -145,7 +270,6 @@ document.getElementById('mp-demo')!.addEventListener('click', () => {
 });
 document.getElementById('mp-disconnect')!.addEventListener('click', () => mp.disconnect());
 
-// Resize handler
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -154,33 +278,30 @@ window.addEventListener('resize', () => {
   renderer.setSize(w, h, false);
 });
 
-// Draw crisp Live Heading-Up Minimap
+// Live Heading-Up Minimap
 function drawMinimap(): void {
   const w = minimapCanvas.width;
   const h = minimapCanvas.height;
   const cx = w / 2;
   const cy = h / 2;
-  const scale = 0.24; // pixels per meter (~280m view radius)
+  const scale = 0.24;
 
   mmCtx.clearRect(0, 0, w, h);
   mmCtx.fillStyle = '#0f141c';
   mmCtx.fillRect(0, 0, w, h);
 
-  // Rotate map smoothly so player's heading always points UP
   const sinY = Math.sin(player.yaw);
   const cosY = Math.cos(player.yaw);
   const toMap = (wx: number, wz: number): [number, number] => {
     const dx = wx - player.pos.x;
     const dz = wz - player.pos.z;
-    // Project onto player Right (cosY, -sinY) and Forward (-sinY, -cosY)
     const rx = dx * cosY - dz * sinY;
     const fz = -dx * sinY - dz * cosY;
     return [cx + rx * scale, cy - fz * scale];
   };
 
-  // Road polyline around player
-  const startI = Math.max(0, Math.floor(player.roadIndex) - 36);
-  const endI = Math.min(corridor.points.length - 1, Math.floor(player.roadIndex) + 46);
+  const startI = Math.max(0, Math.floor(player.roadIndex) - 70);
+  const endI = Math.min(corridor.points.length - 1, Math.floor(player.roadIndex) + 90);
   mmCtx.beginPath();
   for (let i = startI; i <= endI; i++) {
     const p = corridor.points[i];
@@ -194,7 +315,6 @@ function drawMinimap(): void {
   mmCtx.lineJoin = 'round';
   mmCtx.stroke();
 
-  // Fuel Stations (green dots)
   for (const fs of corridor.fuelStations) {
     const [fx, fy] = toMap(fs.x, fs.z);
     mmCtx.fillStyle = '#38d97c';
@@ -203,7 +323,6 @@ function drawMinimap(): void {
     mmCtx.fill();
   }
 
-  // Al-Majd 4-Way Cross dot (gold ring)
   const [mjx, mjy] = toMap(corridor.alMajd.x, corridor.alMajd.z);
   mmCtx.strokeStyle = '#f5c242';
   mmCtx.lineWidth = 2;
@@ -211,7 +330,6 @@ function drawMinimap(): void {
   mmCtx.arc(mjx, mjy, 5, 0, Math.PI * 2);
   mmCtx.stroke();
 
-  // Player Golden Triangle Arrow (center pointing UP)
   mmCtx.fillStyle = '#f5c242';
   mmCtx.beginPath();
   mmCtx.moveTo(cx, cy - 8);
@@ -221,12 +339,14 @@ function drawMinimap(): void {
   mmCtx.fill();
 }
 
-// Diagnostic handle for real Chromium / Playwright verification
+// Diagnostic Handle for Real Chromium / Playwright Verification
 declare global {
   interface Window {
     __QIMMA__?: {
       getTelemetry: () => Record<string, unknown>;
       setWeather: (id: WeatherId) => void;
+      setQuality: (preset: QualityPreset) => void;
+      setCamera: (mode: CameraMode) => void;
       teleportCheckpoint: (idx: number) => void;
       spawnDemoFriend: () => void;
     };
@@ -237,22 +357,40 @@ let fpsEstimate = 60;
 let hudAccum = 0;
 
 window.__QIMMA__ = {
-  getTelemetry: () => ({
-    speedKmh: Math.round(player.getSpeedKmh()),
-    yaw: Number(player.yaw.toFixed(3)),
-    x: Number(player.pos.x.toFixed(2)),
-    y: Number(player.pos.y.toFixed(2)),
-    z: Number(player.pos.z.toFixed(2)),
-    roadIndex: Number(player.roadIndex.toFixed(2)),
-    weather: weather.current,
-    camera: player.cameraMode,
-    muted: audio.muted,
-    fps: Math.round(fpsEstimate),
-    drawCalls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles,
-  }),
-  setWeather: (id: WeatherId) => {
-    btnWeather.textContent = weather.apply(id, world, player);
+  getTelemetry: () => {
+    const st = world.getStreamingStats();
+    return {
+      speedKmh: Math.round(player.getSpeedKmh()),
+      yaw: Number(player.yaw.toFixed(3)),
+      x: Number(player.pos.x.toFixed(2)),
+      y: Number(player.pos.y.toFixed(2)),
+      z: Number(player.pos.z.toFixed(2)),
+      roadIndex: Number(player.roadIndex.toFixed(2)),
+      roadS: Math.round(player.lastProjection.sample.s),
+      weather: weather.current,
+      camera: player.cameraMode,
+      muted: audio.muted,
+      qualityPreset: currentQuality,
+      rendererContext: contextLabel,
+      dpr: Number(renderer.getPixelRatio().toFixed(2)),
+      playerGlbLoaded: player.vehicle.glbLoaded,
+      loadedVehicleModels: getLoadedVehicleModels(),
+      audioTracksLoaded: audio.getLoadedTracks(),
+      activeChunks: st.activeChunks,
+      disposedChunks: st.disposedCount,
+      totalChunksFetched: st.totalFetched,
+      treesLoaded: st.treesLoaded,
+      fps: Math.round(fpsEstimate),
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    };
+  },
+  setWeather: (id: WeatherId) => setWeatherState(id),
+  setQuality: (preset: QualityPreset) => applyQualityPreset(preset),
+  setCamera: (mode: CameraMode) => {
+    while (player.cameraMode !== mode) {
+      btnCamera.textContent = player.cycleCamera();
+    }
   },
   teleportCheckpoint: (idx: number) => {
     const cp = corridor.checkpoints[Math.max(0, Math.min(corridor.checkpoints.length - 1, idx))];
@@ -261,7 +399,7 @@ window.__QIMMA__ = {
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
 };
 
-// Main 60 FPS Animation Loop
+// Main Smooth Animation Loop
 let lastTime = performance.now();
 function animate(now: number): void {
   requestAnimationFrame(animate);
@@ -273,14 +411,14 @@ function animate(now: number): void {
   player.update(dt, input);
   player.updateCamera(camera, dt);
   weather.update(player.pos, dt);
-  world.updateStreaming(player.pos, dt, weather.lampLightEnergy);
+  world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, dt, weather.lampLightEnergy);
   const liveEventBanner = traffic.update(dt, player);
   mp.update(dt, player);
 
-  audio.updateEngine(player.getRpmNorm(), input.throttle);
+  audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh());
+  audio.updateBrake(player.brakeIntensity);
   audio.setHorn(input.horn);
 
-  // Throttled crisp HUD update (~12 Hz saves mobile battery!)
   hudAccum += dt;
   if (hudAccum >= 0.08) {
     hudAccum = 0;

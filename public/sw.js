@@ -1,31 +1,70 @@
-const CACHE_NAME = 'qimmadrive-web-v1';
+const SHELL_CACHE = 'qimmadrive-shell-v2';
+const ASSETS_CACHE = 'qimmadrive-assets-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './manifest.webmanifest', './icon.svg'])).catch(() => {})
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) =>
+        cache.addAll([
+          './',
+          './manifest.webmanifest',
+          './icon.svg',
+          './models/vehicles/shas_4x4.glb',
+          './audio/engine_loop.mp3',
+          './audio/horn.mp3',
+        ])
+      )
+      .catch(() => {})
   );
 });
 
 self.addEventListener('activate', (event) => {
+  const valid = new Set([SHELL_CACHE, ASSETS_CACHE]);
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => !valid.has(k)).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
+
+function isHeavyAsset(pathname) {
+  return (
+    pathname.includes('/models/') ||
+    pathname.includes('/textures/') ||
+    pathname.includes('/audio/') ||
+    pathname.includes('/chunks/')
+  );
+}
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Cache-First for immutable heavy 3D models (.glb), PBR textures (.webp), audio (.mp3) & spatial chunks (.json)!
+  if (isHeavyAsset(url.pathname)) {
+    event.respondWith(
+      caches.open(ASSETS_CACHE).then(async (cache) => {
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        const resp = await fetch(event.request);
+        if (resp && resp.ok) {
+          cache.put(event.request, resp.clone());
+        }
+        return resp;
+      })
+    );
+    return;
+  }
+
+  // Network-First for HTML/JS/CSS app shell so updates deploy instantly!
   event.respondWith(
     fetch(event.request)
       .then((resp) => {
-        if (resp.ok) {
+        if (resp && resp.ok) {
           const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+          caches.open(SHELL_CACHE).then((c) => c.put(event.request, clone));
         }
         return resp;
       })

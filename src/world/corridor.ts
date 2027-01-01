@@ -51,6 +51,7 @@ export class Corridor {
   readonly points: THREE.Vector3[] = [];
   readonly tangents: THREE.Vector3[] = [];
   readonly rights: THREE.Vector3[] = [];
+  readonly curve: THREE.CatmullRomCurve3;
   readonly alMajd: {
     roadIndex: number;
     x: number;
@@ -65,17 +66,51 @@ export class Corridor {
 
   constructor() {
     this.originElevM = rawCorridor.originElevM;
-    this.totalLengthM = rawCorridor.totalLengthM;
-    this.road = rawCorridor.road as RoadNode[];
-    this.alMajd = rawCorridor.alMajd as Corridor['alMajd'];
-    this.landmarks = rawCorridor.landmarks as LandmarkData[];
-    this.fuelStations = this.landmarks.filter((l) => l.role === 'fuel_repair');
-    this.checkpoints = rawCorridor.checkpoints;
+    const rawRoad = rawCorridor.road as RoadNode[];
 
-    for (const p of this.road) {
-      this.points.push(new THREE.Vector3(p.x, p.y, p.z));
+    // Build a silky-smooth CatmullRomCurve3 (centripetal) through the real OSM + DEM waypoints!
+    const controlPts = rawRoad.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
+
+    // Resample every ~6.5m so curves, grades, curbs & asphalt ribbons have ZERO sharp kinks!
+    const targetStep = 6.5;
+    const rawTotal = rawCorridor.totalLengthM;
+    const sampleCount = Math.max(rawRoad.length, Math.round(rawTotal / targetStep));
+    const sampledRoad: RoadNode[] = [];
+
+    let cumS = 0;
+    let prevPos: THREE.Vector3 | null = null;
+
+    for (let i = 0; i <= sampleCount; i++) {
+      const u = i / sampleCount;
+      const pt = this.curve.getPoint(u);
+      // Map back to nearest raw waypoint for zone metadata & road width
+      const rawIdxF = u * (rawRoad.length - 1);
+      const r0 = rawRoad[Math.floor(rawIdxF)];
+      const r1 = rawRoad[Math.min(rawRoad.length - 1, Math.ceil(rawIdxF))];
+      const frac = rawIdxF - Math.floor(rawIdxF);
+
+      if (prevPos) {
+        cumS += Math.hypot(pt.x - prevPos.x, pt.z - prevPos.z);
+      }
+      prevPos = pt;
+
+      sampledRoad.push({
+        x: pt.x,
+        y: pt.y,
+        z: pt.z,
+        w: r0.w + (r1.w - r0.w) * frac,
+        zone: r0.zone,
+        zc: r0.zc,
+        s: cumS,
+      });
+      this.points.push(pt);
     }
 
+    this.road = sampledRoad;
+    this.totalLengthM = cumS;
+
+    // Smooth tangents & right vectors along the CatmullRom spline
     const n = this.points.length;
     for (let i = 0; i < n; i++) {
       const a = this.points[Math.max(0, i - 1)];
@@ -87,6 +122,48 @@ export class Corridor {
       // Right vector in Three.js (+X East, -Z North, +Y Up): tangent x UP = (-tz, 0, tx)
       this.rights.push(new THREE.Vector3(-t.z, 0, t.x));
     }
+
+    // Re-project Al-Majd 4-Way Cross, Landmarks & Checkpoints onto the smooth resampled spline
+    const findNearestIdx = (x: number, z: number): number => {
+      let bestI = 0;
+      let bestD2 = Infinity;
+      for (let i = 0; i < n; i++) {
+        const dx = this.points[i].x - x;
+        const dz = this.points[i].z - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestI = i;
+        }
+      }
+      return bestI;
+    };
+
+    const rawAlMajd = rawCorridor.alMajd as Corridor['alMajd'];
+    const alMajdIdx = findNearestIdx(rawAlMajd.x, rawAlMajd.z);
+    const alMajdPt = this.points[alMajdIdx];
+    const alMajdT = this.tangents[alMajdIdx];
+    const alMajdR = this.rights[alMajdIdx];
+    this.alMajd = {
+      roadIndex: alMajdIdx,
+      x: alMajdPt.x,
+      y: alMajdPt.y,
+      z: alMajdPt.z,
+      forward: [alMajdT.x, alMajdT.z],
+      right: [alMajdR.x, alMajdR.z],
+    };
+
+    this.landmarks = (rawCorridor.landmarks as LandmarkData[]).map((lm) => {
+      const ni = findNearestIdx(lm.x, lm.z);
+      return { ...lm, roadIndex: ni, roadS: this.road[ni].s };
+    });
+    this.fuelStations = this.landmarks.filter((l) => l.role === 'fuel_repair');
+
+    const ratio = (n - 1) / Math.max(1, rawRoad.length - 1);
+    this.checkpoints = rawCorridor.checkpoints.map((cp) => ({
+      ...cp,
+      roadIndex: Math.min(n - 2, Math.max(0, Math.round(cp.roadIndex * ratio))),
+    }));
   }
 
   sampleAtIndex(idxF: number): RoadSample {
@@ -120,6 +197,20 @@ export class Corridor {
     };
   }
 
+  getIndexForDistance(s: number): number {
+    const n = this.road.length;
+    if (s <= 0) return 0;
+    if (s >= this.totalLengthM) return n - 1;
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.road[mid].s < s) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
   projectXZ(x: number, z: number, hintIdx?: number): RoadProjection {
     const n = this.points.length;
     let bestI = 0;
@@ -139,15 +230,14 @@ export class Corridor {
     };
 
     if (hintIdx !== undefined) {
-      const lo = Math.max(0, Math.floor(hintIdx) - 18);
-      const hi = Math.min(n - 1, Math.floor(hintIdx) + 18);
+      const lo = Math.max(0, Math.floor(hintIdx) - 32);
+      const hi = Math.min(n - 1, Math.floor(hintIdx) + 32);
       scanRange(lo, hi);
       if (bestD2 > 45 * 45) scanRange(0, n - 1);
     } else {
       scanRange(0, n - 1);
     }
 
-    // Refine fraction along adjacent segments (bestI-1..bestI and bestI..bestI+1)
     let bestF = bestI;
     let refinedD2 = bestD2;
     for (const segStart of [bestI - 1, bestI]) {
@@ -195,10 +285,10 @@ export class Corridor {
   getNextTurnInfo(roadIdx: number): { arrow: string; text: string } {
     const i = Math.floor(roadIdx);
     const n = this.tangents.length;
-    if (i >= n - 6) return { arrow: '🏁', text: 'وصلت سوق الميدان المركزي' };
+    if (i >= n - 12) return { arrow: '🏁', text: 'وصلت سوق الميدان المركزي' };
 
     const curT = this.tangents[i];
-    for (let look = 3; look < Math.min(26, n - i - 1); look++) {
+    for (let look = 6; look < Math.min(54, n - i - 1); look++) {
       const futT = this.tangents[i + look];
       const cross = curT.x * futT.z - curT.z * futT.x;
       const dot = Math.max(-1, Math.min(1, curT.x * futT.x + curT.z * futT.z));

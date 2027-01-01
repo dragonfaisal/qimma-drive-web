@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#261a14" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="QimmaDrive — لعبة قيادة يمنية فورية على المتصفح عبر مسار شارع الثلاثين إب، مثلث المواصلات، تقاطع المجد الرباعي، طلعة بعدان، وسوق الميدان." />
+    <meta name="description" content="QimmaDrive v2 — محاكي قيادة يمني واقعي بموديلات GLB حقيقية وخامات PBR وأصوات حقيقية عبر مسار إب – بعدان – سوق الميدان." />
     <title>QimmaDrive — محاكي القيادة اليمني (إب ← بعدان)</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -17,6 +17,18 @@
   <body>
     <div id="app">
       <canvas id="game-canvas" aria-label="QimmaDrive 3D Viewport"></canvas>
+
+      <!-- GRACEFUL WEBGL FALLBACK BANNER (hidden unless WebGL unavailable) -->
+      <div id="webgl-error" class="modal-backdrop hidden" role="alert">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>تعذر تشغيل الرسوميات ثلاثية الأبعاد (WebGL)</h2>
+          </div>
+          <p class="mp-status">
+            متصفحك الحالي لا يدعم تسريع الرسوميات WebGL أو تم تعطيله. جرّب فتح الرابط عبر متصفح Chrome أو Safari المحدث مع تفعيل تسريع الأجهزة.
+          </p>
+        </div>
+      </div>
 
       <!-- ZERO-OVERLAP HUD LAYER -->
       <div id="hud" class="hud">
@@ -37,7 +49,8 @@
             <button id="btn-weather" class="chip-btn" type="button" title="تغيير الجو">غروب إب</button>
             <button id="btn-camera" class="chip-btn" type="button" title="تغيير الكاميرا">مطاردة</button>
             <button id="btn-reset" class="chip-btn" type="button" title="إعادة للطريق">إعادة</button>
-            <button id="btn-mp" class="chip-btn chip-accent" type="button" title="اللعب الجماعي">لعب مع الأصدقاء</button>
+            <button id="btn-quality" class="chip-btn" type="button" title="إعدادات الجودة">⚙ جودة</button>
+            <button id="btn-mp" class="chip-btn chip-accent" type="button" title="اللعب الجماعي">الأصدقاء</button>
             <button id="btn-mute" class="chip-btn chip-icon" type="button" aria-label="كتم أو تشغيل الصوت" title="كتم الصوت">🔊</button>
           </div>
         </header>
@@ -94,6 +107,38 @@
               <span>يسار</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- GRAPHICS QUALITY & PERFORMANCE MODAL -->
+      <div id="quality-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>إعدادات الجودة وتبريد الجوال</h2>
+            <button id="quality-close" class="chip-btn" type="button">✕</button>
+          </div>
+          <p id="quality-desc" class="mp-status">
+            الوضع التلقائي يضبط دقة الشاشة (DPR) وخرائط الـ PBR وتدرج التفاصيل (LOD) حسب جهازك ليبقى باردًا وسلسًا.
+          </p>
+          <div class="quality-grid">
+            <button class="quality-opt" data-quality="auto" type="button">
+              <strong>تلقائي</strong>
+              <span>موازنة ذكية للجهاز</span>
+            </button>
+            <button class="quality-opt" data-quality="low" type="button">
+              <strong>منخفض</strong>
+              <span>أبرد حرارة وأعلى بطارية</span>
+            </button>
+            <button class="quality-opt" data-quality="medium" type="button">
+              <strong>متوسط</strong>
+              <span>خامات Normal + سلاسة</span>
+            </button>
+            <button class="quality-opt" data-quality="high" type="button">
+              <strong>عالٍ</strong>
+              <span>كامل PBR + أعلى حدة</span>
+            </button>
+          </div>
+          <div id="quality-stats" class="quality-stats">القطع النشطة: 0 | الذاكرة المفرّغة: 0</div>
         </div>
       </div>
 

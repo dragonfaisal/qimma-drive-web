@@ -1,0 +1,107 @@
+{
+  "totalLength": 10467.56,
+  "chunkLength": 1050.0,
+  "chunkCount": 10,
+  "chunks": [
+    {
+      "id": 0,
+      "url": "chunks/chunk_0.json",
+      "sStart": 0.0,
+      "sEnd": 1050.0,
+      "buildings": 41,
+      "landmarks": 1,
+      "fuels": 0,
+      "bytes": 5438
+    },
+    {
+      "id": 1,
+      "url": "chunks/chunk_1.json",
+      "sStart": 1050.0,
+      "sEnd": 2100.0,
+      "buildings": 50,
+      "landmarks": 2,
+      "fuels": 1,
+      "bytes": 6620
+    },
+    {
+      "id": 2,
+      "url": "chunks/chunk_2.json",
+      "sStart": 2100.0,
+      "sEnd": 3150.0,
+      "buildings": 37,
+      "landmarks": 2,
+      "fuels": 0,
+      "bytes": 4850
+    },
+    {
+      "id": 3,
+      "url": "chunks/chunk_3.json",
+      "sStart": 3150.0,
+      "sEnd": 4200.0,
+      "buildings": 21,
+      "landmarks": 0,
+      "fuels": 0,
+      "bytes": 2263
+    },
+    {
+      "id": 4,
+      "url": "chunks/chunk_4.json",
+      "sStart": 4200.0,
+      "sEnd": 5250.0,
+      "buildings": 23,
+      "landmarks": 1,
+      "fuels": 0,
+      "bytes": 2884
+    },
+    {
+      "id": 5,
+      "url": "chunks/chunk_5.json",
+      "sStart": 5250.0,
+      "sEnd": 6300.0,
+      "buildings": 16,
+      "landmarks": 0,
+      "fuels": 0,
+      "bytes": 1790
+    },
+    {
+      "id": 6,
+      "url": "chunks/chunk_6.json",
+      "sStart": 6300.0,
+      "sEnd": 7350.0,
+      "buildings": 13,
+      "landmarks": 1,
+      "fuels": 1,
+      "bytes": 1933
+    },
+    {
+      "id": 7,
+      "url": "chunks/chunk_7.json",
+      "sStart": 7350.0,
+      "sEnd": 8400.0,
+      "buildings": 21,
+      "landmarks": 0,
+      "fuels": 0,
+      "bytes": 2306
+    },
+    {
+      "id": 8,
+      "url": "chunks/chunk_8.json",
+      "sStart": 8400.0,
+      "sEnd": 9450.0,
+      "buildings": 27,
+      "landmarks": 0,
+      "fuels": 0,
+      "bytes": 2926
+    },
+    {
+      "id": 9,
+      "url": "chunks/chunk_9.json",
+      "sStart": 9450.0,
+      "sEnd": 10467.56,
+      "buildings": 25,
+      "landmarks": 2,
+      "fuels": 0,
+      "bytes": 3454
+    }
+  ]
+}
