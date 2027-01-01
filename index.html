@@ -52,6 +52,7 @@
             <button id="btn-reset" class="chip-btn" type="button" title="إعادة للطريق">إعادة</button>
             <button id="btn-quality" class="chip-btn" type="button" title="إعدادات الجودة">⚙ جودة</button>
             <button id="btn-mp" class="chip-btn chip-accent" type="button" title="اللعب الجماعي">الأصدقاء</button>
+            <button id="btn-audio-mixer" class="chip-btn chip-icon" type="button" aria-label="إعدادات الصوت" title="إعدادات الصوت">🎚️</button>
             <button id="btn-mute" class="chip-btn chip-icon" type="button" aria-label="كتم أو تشغيل الصوت" title="كتم الصوت">🔊</button>
           </div>
         </header>
@@ -126,6 +127,44 @@
             <button class="garage-tab" data-cat="4" type="button">🚛 الشاحنات والخدمة (6)</button>
           </div>
           <div id="garage-body" class="garage-body"></div>
+        </div>
+      </div>
+
+      <!-- AUDIO MIXER MODAL (v6-web Sprint D) -->
+      <div id="audio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>🎚️ لوحة التحكم بالصوت</h2>
+            <button id="audio-close" class="chip-btn" type="button">✕</button>
+          </div>
+          <p class="mp-status">تسجيلات حقيقية متعددة الطبقات مع فلتر كابينة دافئ ومانع تشويش (DynamicsCompressor).</p>
+          <div class="mixer-list">
+            <label class="mixer-row">
+              <div class="mixer-label-row">
+                <span>🚗 صوت المحرك (3 طبقات RPM)</span>
+                <span id="mixer-engine-pct" class="mixer-pct">78%</span>
+              </div>
+              <input id="mixer-engine" class="mixer-slider" type="range" min="0" max="100" value="78" />
+            </label>
+            <label class="mixer-row">
+              <div class="mixer-label-row">
+                <span>📣 المؤثرات والبوري والفرامل</span>
+                <span id="mixer-sfx-pct" class="mixer-pct">82%</span>
+              </div>
+              <input id="mixer-sfx" class="mixer-slider" type="range" min="0" max="100" value="82" />
+            </label>
+            <label class="mixer-row">
+              <div class="mixer-label-row">
+                <span>🌧️ الجو والمطر</span>
+                <span id="mixer-weather-pct" class="mixer-pct">75%</span>
+              </div>
+              <input id="mixer-weather" class="mixer-slider" type="range" min="0" max="100" value="75" />
+            </label>
+          </div>
+          <div class="mixer-footer">
+            <button id="mixer-mute-all" class="btn-secondary" type="button">🔇 كتم الكل</button>
+            <button id="mixer-done" class="btn-primary" type="button">حفظ وإغلاق</button>
+          </div>
         </div>
       </div>
 

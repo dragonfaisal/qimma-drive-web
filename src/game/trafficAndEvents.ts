@@ -357,6 +357,7 @@ export class TrafficAndEvents {
     }
 
     if (Math.abs(player.speed) > 4.5) {
+      player.onImpact?.(player.getSpeedKmh());
       player.speed *= 0.84;
     }
     player.damagePct = Math.min(100, player.damagePct + 1.8);

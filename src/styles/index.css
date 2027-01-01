@@ -675,6 +675,49 @@ body,
   background: linear-gradient(90deg, #32c272, #f0b94b);
 }
 
+/* AUDIO MIXER MODAL (v6-web Sprint D) */
+.mixer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mixer-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mixer-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.mixer-pct {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.mixer-slider {
+  width: 100%;
+  accent-color: var(--accent-gold);
+  height: 8px;
+  cursor: pointer;
+}
+
+.mixer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .hidden {
   display: none !important;
 }

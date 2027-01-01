@@ -212,6 +212,7 @@ let activeGarageCat: 'all' | VehicleCategory = 'all';
 
 function selectPlayerVehicle(kind: VehicleKind): void {
   player.setVehicle(kind, scene);
+  audio.setVehicleProfile(player.vehicle.spec.category, player.vehicle.spec.physics.massKg);
   try {
     localStorage.setItem('qimmadrive_vehicle', kind);
   } catch {
@@ -327,6 +328,70 @@ player.onRefuelToast = (msg) => {
   toastText = msg;
   toastTimer = 4.5;
 };
+player.onImpact = (kmh) => {
+  audio.playCrash(kmh);
+};
+audio.setVehicleProfile(player.vehicle.spec.category, player.vehicle.spec.physics.massKg);
+
+// =========================================================================
+// AUDIO MIXER MODAL (Engine / SFX / Weather / Mute All)
+// =========================================================================
+const btnAudioMixer = document.getElementById('btn-audio-mixer') as HTMLButtonElement;
+const audioModal = document.getElementById('audio-modal')!;
+const mixerEngine = document.getElementById('mixer-engine') as HTMLInputElement;
+const mixerSfx = document.getElementById('mixer-sfx') as HTMLInputElement;
+const mixerWeather = document.getElementById('mixer-weather') as HTMLInputElement;
+const mixerEnginePct = document.getElementById('mixer-engine-pct')!;
+const mixerSfxPct = document.getElementById('mixer-sfx-pct')!;
+const mixerWeatherPct = document.getElementById('mixer-weather-pct')!;
+const mixerMuteAllBtn = document.getElementById('mixer-mute-all') as HTMLButtonElement;
+
+function syncAudioUi(): void {
+  const m = audio.mixer;
+  const eng = Math.round(m.engine * 100);
+  const sfx = Math.round(m.sfx * 100);
+  const wth = Math.round(m.weather * 100);
+  mixerEngine.value = String(eng);
+  mixerSfx.value = String(sfx);
+  mixerWeather.value = String(wth);
+  mixerEnginePct.textContent = `${eng}%`;
+  mixerSfxPct.textContent = `${sfx}%`;
+  mixerWeatherPct.textContent = `${wth}%`;
+  btnMute.textContent = m.muted ? '🔇' : '🔊';
+  mixerMuteAllBtn.textContent = m.muted ? '🔊 تشغيل الصوت' : '🔇 كتم الكل';
+}
+syncAudioUi();
+
+btnAudioMixer.addEventListener('click', () => {
+  audio.unlock();
+  syncAudioUi();
+  audioModal.classList.remove('hidden');
+});
+document.getElementById('audio-close')!.addEventListener('click', () => audioModal.classList.add('hidden'));
+document.getElementById('mixer-done')!.addEventListener('click', () => audioModal.classList.add('hidden'));
+mixerEngine.addEventListener('input', () => {
+  audio.unlock();
+  const val = Number(mixerEngine.value) / 100;
+  audio.setChannelVolume('engine', val);
+  mixerEnginePct.textContent = `${mixerEngine.value}%`;
+});
+mixerSfx.addEventListener('input', () => {
+  audio.unlock();
+  const val = Number(mixerSfx.value) / 100;
+  audio.setChannelVolume('sfx', val);
+  mixerSfxPct.textContent = `${mixerSfx.value}%`;
+});
+mixerWeather.addEventListener('input', () => {
+  audio.unlock();
+  const val = Number(mixerWeather.value) / 100;
+  audio.setChannelVolume('weather', val);
+  mixerWeatherPct.textContent = `${mixerWeather.value}%`;
+});
+mixerMuteAllBtn.addEventListener('click', () => {
+  audio.unlock();
+  audio.toggleMute();
+  syncAudioUi();
+});
 
 controls.onFirstInteract = () => audio.unlock();
 controls.onHornStart = () => {
@@ -343,8 +408,8 @@ const doReset = () => {
 };
 const doToggleMute = () => {
   audio.unlock();
-  const muted = audio.toggleMute();
-  btnMute.textContent = muted ? '🔇' : '🔊';
+  audio.toggleMute();
+  syncAudioUi();
 };
 const doCycleWeather = () => {
   audio.unlock();
@@ -631,6 +696,8 @@ declare global {
       hideVehiclesLineup: () => void;
       auditAllVehicles: () => VehicleAuditResult[];
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
+      getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
+      unlockAudio: () => void;
     };
   }
 }
@@ -741,6 +808,8 @@ window.__QIMMA__ = {
       passed: leftYaw > 0.25 && rightYaw < -0.25 && v.frontPivots.length >= 2,
     };
   },
+  getAudioAudit: () => audio.getAudioAudit(),
+  unlockAudio: () => audio.unlock(),
 };
 
 // Main Smooth Animation Loop
@@ -770,7 +839,7 @@ function animate(now: number): void {
   const liveEventBanner = traffic.update(dt, player);
   mp.update(dt, player);
 
-  audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh());
+  audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh(), player.getGearLabel());
   audio.updateBrake(player.brakeIntensity, player.getSpeedKmh());
   audio.setHorn(input.horn);
 

@@ -55,6 +55,7 @@ export class PlayerController {
   private roadPitchSmooth = 0;
 
   onRefuelToast?: (msg: string) => void;
+  onImpact?: (speedKmh: number) => void;
 
   constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'shas_new') {
     const validKind: VehicleKind = VEHICLE_MAP[initialKind] ? initialKind : 'shas_new';
@@ -152,17 +153,34 @@ export class PlayerController {
   getGearLabel(): string {
     if (this.speed < -0.5) return 'R';
     const kmh = this.getSpeedKmh();
-    if (kmh < 22) return 'D1';
-    if (kmh < 46) return 'D2';
-    if (kmh < 72) return 'D3';
-    if (kmh < 96) return 'D4';
+    if (kmh < 24) return 'D1';
+    if (kmh < 50) return 'D2';
+    if (kmh < 78) return 'D3';
+    if (kmh < 106) return 'D4';
     return 'D5';
   }
 
   getRpmNorm(): number {
     const kmh = this.getSpeedKmh();
-    const top = this.vehicle.spec.physics.maxSpeedKmh;
-    return Math.min(1, 0.14 + ((kmh % 26) / 26) * 0.62 + (kmh / top) * 0.24);
+    if (kmh < 1.5) return 0.14;
+    if (this.speed < -0.5) return Math.min(0.75, 0.20 + (kmh / 32) * 0.55);
+    // Realistic 5-speed transmission bands so RPM rises & dips naturally across D1..D5!
+    const bands: [number, number][] = [
+      [0, 24],
+      [24, 50],
+      [50, 78],
+      [78, 106],
+      [106, Math.max(135, this.vehicle.spec.physics.maxSpeedKmh)],
+    ];
+    let gearIdx = 0;
+    for (let i = 0; i < bands.length; i++) {
+      if (kmh >= bands[i][0]) gearIdx = i;
+    }
+    const [lo, hi] = bands[gearIdx];
+    const inGear = Math.max(0, Math.min(1, (kmh - lo) / Math.max(12, hi - lo)));
+    // Upshifting resets RPM cleanly from ~0.88 down to ~0.34, then climbs again smoothly
+    const floorRpm = gearIdx === 0 ? 0.16 : 0.34;
+    return Math.min(0.96, floorRpm + inGear * (0.88 - floorRpm) + (gearIdx * 0.02));
   }
 
   update(dt: number, input: ControlState): void {
@@ -201,8 +219,8 @@ export class PlayerController {
       if (this.speed > 0.7) {
         this.speed = Math.max(0, this.speed - brakeRate * this.brakeSmooth * cdt);
         accelFeel = -1.1 * this.brakeSmooth;
-        // STRICT SPRINT A RULE: Brake sound ONLY on hard braking above 50 km/h!
-        hardBraking = this.getSpeedKmh() >= 50 && input.brake > 0.45 ? this.brakeSmooth : 0;
+        // STRICT SPRINT D RULE: Completely silent below 65 km/h; soft tire scrub ONLY on hard braking >= 65 km/h!
+        hardBraking = this.getSpeedKmh() >= 65 && input.brake > 0.5 ? this.brakeSmooth : 0;
       } else {
         this.speed = Math.max(maxRev, this.speed - 9.2 * this.brakeSmooth * cdt);
         accelFeel = -0.4;
@@ -262,6 +280,8 @@ export class PlayerController {
       fz = -Math.cos(this.yaw);
 
       if (Math.abs(this.speed) > 6) {
+        const kmhHit = this.getSpeedKmh();
+        if (kmhHit >= 22) this.onImpact?.(kmhHit);
         this.speed *= 0.94;
         this.damagePct = Math.min(100, this.damagePct + Math.abs(this.speed) * 0.035);
       }
