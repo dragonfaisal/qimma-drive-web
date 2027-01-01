@@ -801,21 +801,37 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         chunk.uniqueGeometries.push(mCols);
         fg.add(new THREE.Mesh(mCols, poleMat));
 
-        const fTex = makeArabicSignTexture([lm.nameAr, 'وقود + إصلاح + حفظ النقطة ⛽'], '#136b3c', '#ffffff', '#ffffff', 512, 140);
+        const fTex = makeArabicSignTexture([lm.nameAr, '⛽ وقود + 🔧 ورشة إصلاح وبنشر'], '#0f7a42', '#6effa8', '#ffffff', 512, 140);
         const fMat = new THREE.MeshStandardMaterial({
           map: fTex,
-          emissive: new THREE.Color(0x28995a),
+          emissive: new THREE.Color(0x28c76f),
           emissiveMap: fTex,
-          emissiveIntensity: 0.65,
+          emissiveIntensity: 0.88,
           side: THREE.DoubleSide,
         });
         chunk.uniqueTextures.push(fTex);
         chunk.uniqueMaterials.push(fMat);
-        const fGeo = new THREE.PlaneGeometry(9.6, 2.0);
+        const fGeo = new THREE.PlaneGeometry(9.8, 2.1);
         chunk.uniqueGeometries.push(fGeo);
         const fBoard = new THREE.Mesh(fGeo, fMat);
         fBoard.position.set(0, 5.8, 0);
         fg.add(fBoard);
+
+        // Glowing green ground repair/refuel bay halo so players spot workshops instantly!
+        const repairPadGeo = new THREE.PlaneGeometry(13.2, 9.2);
+        repairPadGeo.rotateX(-Math.PI / 2);
+        const repairPadMat = new THREE.MeshBasicMaterial({
+          color: 0x22e57a,
+          transparent: true,
+          opacity: 0.34,
+          depthWrite: false,
+        });
+        chunk.uniqueGeometries.push(repairPadGeo);
+        chunk.uniqueMaterials.push(repairPadMat);
+        const repairPad = new THREE.Mesh(repairPadGeo, repairPadMat);
+        repairPad.position.set(0, 0.14, 0);
+        fg.add(repairPad);
+
         group.add(fg);
       } else if (lm.id === 'taj_ibb_hotel' || lm.role === 'hotel') {
         const hg = new THREE.Group();

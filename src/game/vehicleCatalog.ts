@@ -72,11 +72,18 @@ export type TailStyle = 'vertical_split' | 'horizontal_split' | 'wide_led' | 'bu
 
 export interface VehiclePhysicsSpec {
   maxSpeedKmh: number;
-  accelRate: number;      // m/s^2 base
-  climbTorque: number;    // 1..100 UI rating & hill climbing strength
-  stability: number;      // 1..100 UI rating & roll resistance
-  turnRate: number;       // steering agility multiplier
-  massKg: number;
+  accelForce: number;       // m/s^2 base acceleration force
+  hillClimbTorque: number;  // 1..100 hill-climbing torque on Ba'dan
+  brakeForce: number;       // m/s^2 instant 0ms braking deceleration
+  maxSteerAngle: number;    // radians max low-speed steering lock
+  driftFactor: number;      // 0.25 (heavy truck) .. 1.0 (RWD Shas drift)
+  massKg: number;           // realistic vehicle mass in kg
+  rollStiffness: number;    // 0.45 (soft/tippy Dabab) .. 1.25 (stiff sedan)
+  // UI compatibility aliases
+  accelRate: number;
+  climbTorque: number;
+  stability: number;
+  turnRate: number;
 }
 
 export interface VehicleCatalogEntry {
@@ -191,7 +198,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasBedSpareWheel: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 118, accelRate: 13.8, climbTorque: 92, stability: 78, turnRate: 0.96, massKg: 2150 },
+    physics: { maxSpeedKmh: 148, accelForce: 15.0, hillClimbTorque: 94, brakeForce: 34.0, maxSteerAngle: 0.64, driftFactor: 0.96, massKg: 2150, rollStiffness: 0.68, accelRate: 15.0, climbTorque: 94, stability: 78, turnRate: 1.02 },
   },
   {
     id: 'shas_2000',
@@ -233,7 +240,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasBedRailings: true,
     hasSideSteps: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 124, accelRate: 14.5, climbTorque: 96, stability: 81, turnRate: 0.98, massKg: 2220 },
+    physics: { maxSpeedKmh: 156, accelForce: 15.8, hillClimbTorque: 97, brakeForce: 35.0, maxSteerAngle: 0.65, driftFactor: 0.98, massKg: 2220, rollStiffness: 0.72, accelRate: 15.8, climbTorque: 97, stability: 81, turnRate: 1.04 },
   },
   {
     id: 'shas_new',
@@ -277,7 +284,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasBedSpareWheel: true,
     hasSideSteps: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 132, accelRate: 15.2, climbTorque: 98, stability: 84, turnRate: 1.0, massKg: 2280 },
+    physics: { maxSpeedKmh: 164, accelForce: 16.8, hillClimbTorque: 99, brakeForce: 36.5, maxSteerAngle: 0.66, driftFactor: 1.0, massKg: 2280, rollStiffness: 0.75, accelRate: 16.8, climbTorque: 99, stability: 84, turnRate: 1.06 },
   },
   {
     id: 'shas_double',
@@ -318,7 +325,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasSideSteps: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 128, accelRate: 14.6, climbTorque: 95, stability: 85, turnRate: 0.94, massKg: 2380 },
+    physics: { maxSpeedKmh: 158, accelForce: 15.6, hillClimbTorque: 96, brakeForce: 35.0, maxSteerAngle: 0.63, driftFactor: 0.92, massKg: 2400, rollStiffness: 0.76, accelRate: 15.6, climbTorque: 96, stability: 85, turnRate: 1.0 },
   },
   {
     id: 'lc70_short',
@@ -358,7 +365,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRearSpareWheel: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 126, accelRate: 15.0, climbTorque: 94, stability: 76, turnRate: 1.12, massKg: 1920 },
+    physics: { maxSpeedKmh: 155, accelForce: 16.4, hillClimbTorque: 96, brakeForce: 36.0, maxSteerAngle: 0.7, driftFactor: 0.96, massKg: 1940, rollStiffness: 0.66, accelRate: 16.4, climbTorque: 96, stability: 77, turnRate: 1.14 },
   },
   {
     id: 'lc_80_old',
@@ -401,7 +408,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSideSteps: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 128, accelRate: 13.6, climbTorque: 90, stability: 86, turnRate: 0.92, massKg: 2420 },
+    physics: { maxSpeedKmh: 152, accelForce: 14.8, hillClimbTorque: 92, brakeForce: 33.5, maxSteerAngle: 0.62, driftFactor: 0.84, massKg: 2480, rollStiffness: 0.78, accelRate: 14.8, climbTorque: 92, stability: 86, turnRate: 0.96 },
   },
   {
     id: 'lc_300_new',
@@ -442,7 +449,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSideSteps: true,
     hasRearWiper: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 145, accelRate: 16.0, climbTorque: 96, stability: 90, turnRate: 0.95, massKg: 2560 },
+    physics: { maxSpeedKmh: 168, accelForce: 17.4, hillClimbTorque: 98, brakeForce: 37.5, maxSteerAngle: 0.64, driftFactor: 0.86, massKg: 2620, rollStiffness: 0.86, accelRate: 17.4, climbTorque: 98, stability: 91, turnRate: 1.02 },
   },
   {
     id: 'hilux_old',
@@ -481,7 +488,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'vertical_split',
     hasBedRailings: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 118, accelRate: 13.4, climbTorque: 84, stability: 80, turnRate: 1.02, massKg: 1740 },
+    physics: { maxSpeedKmh: 148, accelForce: 14.8, hillClimbTorque: 88, brakeForce: 34.5, maxSteerAngle: 0.66, driftFactor: 0.92, massKg: 1760, rollStiffness: 0.72, accelRate: 14.8, climbTorque: 88, stability: 80, turnRate: 1.06 },
   },
   {
     id: 'hilux_2010',
@@ -521,7 +528,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSideSteps: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 128, accelRate: 14.4, climbTorque: 90, stability: 84, turnRate: 1.0, massKg: 1920 },
+    physics: { maxSpeedKmh: 158, accelForce: 15.8, hillClimbTorque: 92, brakeForce: 36.0, maxSteerAngle: 0.66, driftFactor: 0.94, massKg: 1920, rollStiffness: 0.76, accelRate: 15.8, climbTorque: 92, stability: 84, turnRate: 1.06 },
   },
   {
     id: 'hilux_new',
@@ -561,7 +568,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRollbar: true,
     hasSideSteps: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 136, accelRate: 15.0, climbTorque: 93, stability: 86, turnRate: 1.0, massKg: 2040 },
+    physics: { maxSpeedKmh: 166, accelForce: 16.6, hillClimbTorque: 95, brakeForce: 37.0, maxSteerAngle: 0.66, driftFactor: 0.94, massKg: 2050, rollStiffness: 0.8, accelRate: 16.6, climbTorque: 95, stability: 86, turnRate: 1.06 },
   },
   {
     id: 'vitara_old',
@@ -601,7 +608,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRoofRails: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 122, accelRate: 14.2, climbTorque: 82, stability: 83, turnRate: 1.14, massKg: 1420 },
+    physics: { maxSpeedKmh: 146, accelForce: 15.2, hillClimbTorque: 84, brakeForce: 36.5, maxSteerAngle: 0.72, driftFactor: 0.82, massKg: 1380, rollStiffness: 0.74, accelRate: 15.2, climbTorque: 84, stability: 83, turnRate: 1.16 },
   },
   {
     id: 'santafe_new',
@@ -641,7 +648,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSpoiler: true,
     hasRearWiper: true,
     trafficWeight: 7,
-    physics: { maxSpeedKmh: 140, accelRate: 15.4, climbTorque: 85, stability: 91, turnRate: 1.06, massKg: 1780 },
+    physics: { maxSpeedKmh: 166, accelForce: 16.8, hillClimbTorque: 86, brakeForce: 38.5, maxSteerAngle: 0.67, driftFactor: 0.76, massKg: 1740, rollStiffness: 0.96, accelRate: 16.8, climbTorque: 86, stability: 91, turnRate: 1.1 },
   },
 
   // =========================================================================
@@ -685,7 +692,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 12,
-    physics: { maxSpeedKmh: 96, accelRate: 13.0, climbTorque: 68, stability: 72, turnRate: 1.24, massKg: 940 },
+    physics: { maxSpeedKmh: 98, accelForce: 12.4, hillClimbTorque: 62, brakeForce: 36.0, maxSteerAngle: 0.82, driftFactor: 0.72, massKg: 820, rollStiffness: 0.46, accelRate: 12.4, climbTorque: 62, stability: 68, turnRate: 1.38 },
   },
   {
     id: 'dabab_damas',
@@ -725,7 +732,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 15,
-    physics: { maxSpeedKmh: 100, accelRate: 13.5, climbTorque: 70, stability: 73, turnRate: 1.22, massKg: 980 },
+    physics: { maxSpeedKmh: 105, accelForce: 13.0, hillClimbTorque: 66, brakeForce: 36.5, maxSteerAngle: 0.8, driftFactor: 0.74, massKg: 850, rollStiffness: 0.48, accelRate: 13.0, climbTorque: 66, stability: 70, turnRate: 1.36 },
   },
   {
     id: 'dabab_changan',
@@ -765,7 +772,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 108, accelRate: 13.8, climbTorque: 74, stability: 77, turnRate: 1.18, massKg: 1120 },
+    physics: { maxSpeedKmh: 115, accelForce: 13.6, hillClimbTorque: 70, brakeForce: 37.0, maxSteerAngle: 0.78, driftFactor: 0.74, massKg: 920, rollStiffness: 0.54, accelRate: 13.6, climbTorque: 70, stability: 74, turnRate: 1.3 },
   },
   {
     id: 'hiace_old',
@@ -805,7 +812,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 112, accelRate: 12.2, climbTorque: 80, stability: 79, turnRate: 0.94, massKg: 1850 },
+    physics: { maxSpeedKmh: 122, accelForce: 11.0, hillClimbTorque: 80, brakeForce: 30.0, maxSteerAngle: 0.58, driftFactor: 0.56, massKg: 2250, rollStiffness: 0.64, accelRate: 11.0, climbTorque: 80, stability: 79, turnRate: 0.9 },
   },
   {
     id: 'hiace_2012',
@@ -847,7 +854,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 13,
-    physics: { maxSpeedKmh: 118, accelRate: 12.6, climbTorque: 84, stability: 82, turnRate: 0.90, massKg: 2150 },
+    physics: { maxSpeedKmh: 132, accelForce: 11.8, hillClimbTorque: 84, brakeForce: 31.0, maxSteerAngle: 0.57, driftFactor: 0.58, massKg: 2500, rollStiffness: 0.68, accelRate: 11.8, climbTorque: 84, stability: 82, turnRate: 0.88 },
   },
   {
     id: 'voxy_bus',
@@ -887,7 +894,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSpoiler: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 126, accelRate: 13.6, climbTorque: 82, stability: 86, turnRate: 0.98, massKg: 1720 },
+    physics: { maxSpeedKmh: 136, accelForce: 12.6, hillClimbTorque: 82, brakeForce: 32.5, maxSteerAngle: 0.61, driftFactor: 0.6, massKg: 2200, rollStiffness: 0.74, accelRate: 12.6, climbTorque: 82, stability: 85, turnRate: 0.95 },
   },
   {
     id: 'h1_starex',
@@ -927,7 +934,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasSlidingDoorRail: true,
     hasRearWiper: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 128, accelRate: 13.4, climbTorque: 84, stability: 86, turnRate: 0.94, massKg: 2180 },
+    physics: { maxSpeedKmh: 138, accelForce: 12.4, hillClimbTorque: 84, brakeForce: 32.0, maxSteerAngle: 0.59, driftFactor: 0.58, massKg: 2650, rollStiffness: 0.72, accelRate: 12.4, climbTorque: 84, stability: 85, turnRate: 0.92 },
   },
   {
     id: 'coaster_bus',
@@ -967,7 +974,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasAcPod: true,
     hasRearWiper: true,
     trafficWeight: 5,
-    physics: { maxSpeedKmh: 102, accelRate: 10.2, climbTorque: 88, stability: 84, turnRate: 0.78, massKg: 3850 },
+    physics: { maxSpeedKmh: 120, accelForce: 9.4, hillClimbTorque: 88, brakeForce: 28.0, maxSteerAngle: 0.52, driftFactor: 0.42, massKg: 4500, rollStiffness: 0.66, accelRate: 9.4, climbTorque: 88, stability: 83, turnRate: 0.78 },
   },
 
   // =========================================================================
@@ -1009,7 +1016,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasTaxiSign: true,
     trafficWeight: 14,
-    physics: { maxSpeedKmh: 126, accelRate: 14.0, climbTorque: 74, stability: 85, turnRate: 1.08, massKg: 1120 },
+    physics: { maxSpeedKmh: 164, accelForce: 17.2, hillClimbTorque: 74, brakeForce: 39.5, maxSteerAngle: 0.68, driftFactor: 0.82, massKg: 1120, rollStiffness: 1.08, accelRate: 17.2, climbTorque: 74, stability: 88, turnRate: 1.16 },
   },
   {
     id: 'corolla_2008',
@@ -1046,7 +1053,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasFogLights: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 136, accelRate: 14.8, climbTorque: 78, stability: 88, turnRate: 1.08, massKg: 1240 },
+    physics: { maxSpeedKmh: 172, accelForce: 17.8, hillClimbTorque: 78, brakeForce: 40.0, maxSteerAngle: 0.68, driftFactor: 0.82, massKg: 1240, rollStiffness: 1.14, accelRate: 17.8, climbTorque: 78, stability: 90, turnRate: 1.16 },
   },
   {
     id: 'corolla_new',
@@ -1084,7 +1091,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSpoiler: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 146, accelRate: 15.6, climbTorque: 81, stability: 92, turnRate: 1.10, massKg: 1320 },
+    physics: { maxSpeedKmh: 180, accelForce: 18.6, hillClimbTorque: 81, brakeForce: 41.0, maxSteerAngle: 0.69, driftFactor: 0.84, massKg: 1320, rollStiffness: 1.22, accelRate: 18.6, climbTorque: 81, stability: 93, turnRate: 1.18 },
   },
   {
     id: 'camry_old',
@@ -1121,7 +1128,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'wide_led',
     hasFogLights: true,
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 142, accelRate: 15.0, climbTorque: 82, stability: 90, turnRate: 1.02, massKg: 1460 },
+    physics: { maxSpeedKmh: 176, accelForce: 18.0, hillClimbTorque: 82, brakeForce: 39.5, maxSteerAngle: 0.66, driftFactor: 0.82, massKg: 1460, rollStiffness: 1.12, accelRate: 18.0, climbTorque: 82, stability: 91, turnRate: 1.12 },
   },
   {
     id: 'echo_yaris',
@@ -1158,7 +1165,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'vertical_split',
     hasRearWiper: true,
     trafficWeight: 10,
-    physics: { maxSpeedKmh: 128, accelRate: 14.6, climbTorque: 72, stability: 86, turnRate: 1.20, massKg: 1010 },
+    physics: { maxSpeedKmh: 160, accelForce: 17.0, hillClimbTorque: 72, brakeForce: 40.5, maxSteerAngle: 0.73, driftFactor: 0.78, massKg: 1010, rollStiffness: 1.04, accelRate: 17.0, climbTorque: 72, stability: 87, turnRate: 1.24 },
   },
   {
     id: 'accent_old',
@@ -1197,7 +1204,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'horizontal_split',
     hasTaxiSign: true,
     trafficWeight: 11,
-    physics: { maxSpeedKmh: 126, accelRate: 14.2, climbTorque: 73, stability: 85, turnRate: 1.12, massKg: 1080 },
+    physics: { maxSpeedKmh: 164, accelForce: 17.4, hillClimbTorque: 73, brakeForce: 39.5, maxSteerAngle: 0.7, driftFactor: 0.8, massKg: 1080, rollStiffness: 1.06, accelRate: 17.4, climbTorque: 73, stability: 88, turnRate: 1.18 },
   },
   {
     id: 'elantra_new',
@@ -1235,7 +1242,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasFogLights: true,
     hasSpoiler: true,
     trafficWeight: 8,
-    physics: { maxSpeedKmh: 148, accelRate: 16.0, climbTorque: 82, stability: 93, turnRate: 1.12, massKg: 1290 },
+    physics: { maxSpeedKmh: 182, accelForce: 18.8, hillClimbTorque: 82, brakeForce: 41.5, maxSteerAngle: 0.69, driftFactor: 0.84, massKg: 1290, rollStiffness: 1.24, accelRate: 18.8, climbTorque: 82, stability: 94, turnRate: 1.18 },
   },
   {
     id: 'sunny_old',
@@ -1271,7 +1278,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'split_classic',
     tailStyle: 'horizontal_split',
     trafficWeight: 9,
-    physics: { maxSpeedKmh: 124, accelRate: 13.8, climbTorque: 73, stability: 85, turnRate: 1.08, massKg: 1110 },
+    physics: { maxSpeedKmh: 160, accelForce: 16.6, hillClimbTorque: 73, brakeForce: 38.5, maxSteerAngle: 0.68, driftFactor: 0.78, massKg: 1110, rollStiffness: 1.04, accelRate: 16.6, climbTorque: 73, stability: 87, turnRate: 1.14 },
   },
 
   // =========================================================================
@@ -1313,7 +1320,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'bumper_truck',
     hasBedRailings: true,
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 96, accelRate: 10.4, climbTorque: 90, stability: 80, turnRate: 0.84, massKg: 3400 },
+    physics: { maxSpeedKmh: 106, accelForce: 8.4, hillClimbTorque: 90, brakeForce: 27.5, maxSteerAngle: 0.54, driftFactor: 0.38, massKg: 6500, rollStiffness: 0.84, accelRate: 8.4, climbTorque: 90, stability: 82, turnRate: 0.78 },
   },
   {
     id: 'water_tanker_small',
@@ -1351,7 +1358,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'heavy_truck',
     tailStyle: 'bumper_truck',
     trafficWeight: 6,
-    physics: { maxSpeedKmh: 92, accelRate: 9.8, climbTorque: 92, stability: 82, turnRate: 0.82, massKg: 4200 },
+    physics: { maxSpeedKmh: 100, accelForce: 7.6, hillClimbTorque: 92, brakeForce: 26.8, maxSteerAngle: 0.52, driftFactor: 0.34, massKg: 7800, rollStiffness: 0.86, accelRate: 7.6, climbTorque: 92, stability: 84, turnRate: 0.75 },
   },
   {
     id: 'water_tanker_big',
@@ -1390,7 +1397,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     tailStyle: 'bumper_truck',
     hasTruckNose: true,
     trafficWeight: 4,
-    physics: { maxSpeedKmh: 84, accelRate: 8.6, climbTorque: 98, stability: 88, turnRate: 0.72, massKg: 7600 },
+    physics: { maxSpeedKmh: 92, accelForce: 6.4, hillClimbTorque: 98, brakeForce: 25.8, maxSteerAngle: 0.48, driftFactor: 0.28, massKg: 12000, rollStiffness: 0.92, accelRate: 6.4, climbTorque: 98, stability: 88, turnRate: 0.68 },
   },
   {
     id: 'dump_truck',
@@ -1427,7 +1434,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     grilleStyle: 'heavy_truck',
     tailStyle: 'bumper_truck',
     trafficWeight: 4,
-    physics: { maxSpeedKmh: 86, accelRate: 8.9, climbTorque: 96, stability: 86, turnRate: 0.75, massKg: 7200 },
+    physics: { maxSpeedKmh: 90, accelForce: 6.8, hillClimbTorque: 96, brakeForce: 26.2, maxSteerAngle: 0.49, driftFactor: 0.3, massKg: 10500, rollStiffness: 0.9, accelRate: 6.8, climbTorque: 96, stability: 86, turnRate: 0.7 },
   },
   {
     id: 'ambulance_ye',
@@ -1469,7 +1476,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasRedCrescent: true,
     hasSlidingDoorRail: true,
     trafficWeight: 3,
-    physics: { maxSpeedKmh: 132, accelRate: 14.8, climbTorque: 88, stability: 85, turnRate: 0.94, massKg: 2350 },
+    physics: { maxSpeedKmh: 148, accelForce: 14.4, hillClimbTorque: 88, brakeForce: 34.0, maxSteerAngle: 0.61, driftFactor: 0.56, massKg: 2900, rollStiffness: 0.8, accelRate: 14.4, climbTorque: 88, stability: 86, turnRate: 0.96 },
   },
   {
     id: 'police_traffic',
@@ -1510,7 +1517,7 @@ export const VEHICLE_CATALOG: VehicleCatalogEntry[] = [
     hasLightbar: 'police',
     hasPushbar: true,
     trafficWeight: 3,
-    physics: { maxSpeedKmh: 152, accelRate: 16.5, climbTorque: 86, stability: 93, turnRate: 1.12, massKg: 1520 },
+    physics: { maxSpeedKmh: 185, accelForce: 19.4, hillClimbTorque: 86, brakeForce: 42.0, maxSteerAngle: 0.7, driftFactor: 0.88, massKg: 1520, rollStiffness: 1.25, accelRate: 19.4, climbTorque: 86, stability: 95, turnRate: 1.2 },
   },
 ];
 

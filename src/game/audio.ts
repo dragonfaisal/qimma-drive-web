@@ -211,6 +211,7 @@ export class RealAudioEngine {
 
   // Looping SFX & Living Ambience Nodes
   private brakeGain: GainNode | null = null;
+  private brakeSource: AudioBufferSourceNode | null = null;
   private rainGain: GainNode | null = null;
   private wiperGain: GainNode | null = null;
   private wallaGain: GainNode | null = null;
@@ -231,16 +232,19 @@ export class RealAudioEngine {
   activeHorn: VehicleHornType = 'horn_car';
   private mountedProfile: VehicleSoundProfile | null = null;
 
-  // Ambience state
+  // Ambience state (speed-gated night crickets!)
   private currentWeather: 'morning' | 'sunset' | 'night' | 'rain' = 'sunset';
   private currentZone = 'city_start';
+  private currentSpeedKmh = 0;
+  private cricketsTargetGain = 0.0001;
+  private lastTireSlipGain = 0;
 
   // Gear-shift RPM smoothing & Crash cooldown
   private smoothedRpmNorm = 0.14;
   private lastGearIndex = 1;
   private shiftDipTimer = 0;
   private lastCrashAtMs = 0;
-  private readonly CRASH_COOLDOWN_MS = 750;
+  private readonly CRASH_COOLDOWN_MS = 550;
 
   // Balanced Master Gain (0.34 through DynamicsCompressor — lively & clear without clipping!)
   private readonly MASTER_VOLUME = 0.34;
@@ -348,6 +352,7 @@ export class RealAudioEngine {
     activeProfile: VehicleSoundProfile;
     activeProfileLabelAr: string;
     activeHorn: VehicleHornType;
+    hornActive: boolean;
     activeEngineLayerKeys: AudioTrackKey[];
     masterDefaultGain: number;
     mixer: AudioMixerSettings;
@@ -355,14 +360,18 @@ export class RealAudioEngine {
     brakeThresholdKmh: number;
     currentZone: string;
     currentWeather: string;
+    currentSpeedKmh: number;
+    cricketsTargetGain: number;
+    tireSlipGain: number;
     tracks: AudioTrackStatus[];
   } {
     const prof = ENGINE_PROFILES[this.activeProfile];
     return {
-      version: 'v6.5-web',
+      version: 'v7-web',
       activeProfile: this.activeProfile,
       activeProfileLabelAr: prof.labelAr,
       activeHorn: this.activeHorn,
+      hornActive: this.hornActive,
       activeEngineLayerKeys: prof.layers.map((l) => l.key),
       masterDefaultGain: this.MASTER_VOLUME,
       mixer: { ...this.mixer },
@@ -370,6 +379,9 @@ export class RealAudioEngine {
       brakeThresholdKmh: 65,
       currentZone: this.currentZone,
       currentWeather: this.currentWeather,
+      currentSpeedKmh: Number(this.currentSpeedKmh.toFixed(1)),
+      cricketsTargetGain: Number(this.cricketsTargetGain.toFixed(4)),
+      tireSlipGain: Number(this.lastTireSlipGain.toFixed(4)),
       tracks: ALL_TRACK_KEYS.map(
         (k) =>
           this.trackStats.get(k) ?? {
@@ -538,14 +550,16 @@ export class RealAudioEngine {
     // 1. Mount current vehicle's multi-layer RPM engine profile!
     this.mountEngineProfile(this.activeProfile);
 
-    // 2. Soft Real Tire Scrub Brake Loop (strictly silent under 65 km/h!)
+    // 2. Real Tire Drift & Hard-Brake Scrub Loop (strictly silent 0.0 during normal driving!)
     const brkBuf = this.decodedBuffers.get('brake');
     if (brkBuf) {
       const brkFilter = this.ctx.createBiquadFilter();
       brkFilter.type = 'lowpass';
-      brkFilter.frequency.value = 720;
+      brkFilter.frequency.value = 1150;
       brkFilter.connect(this.sfxBusGain);
-      this.brakeGain = this.createGaplessLoop(brkBuf, 0.0001, brkFilter).gain;
+      const brkLoop = this.createGaplessLoop(brkBuf, 0.0001, brkFilter);
+      this.brakeGain = brkLoop.gain;
+      this.brakeSource = brkLoop.source;
     }
 
     // 3. Living World & Nature Ambience Loops (all seamlessly crossfaded by zone & weather!)
@@ -681,10 +695,13 @@ export class RealAudioEngine {
     const energy = Math.min(1, throttle * 0.72 + speedNorm * 0.38);
     const cutoff = cfg.cutoffIdleHz + energy * (cfg.cutoffFullHz - cfg.cutoffIdleHz);
     this.cabinFilter.frequency.setTargetAtTime(cutoff, now, 0.10);
+
+    // Keep speed-gated night crickets updated continuously!
+    this.updateAmbienceSpeed(speedKmh);
   }
 
   // =========================================================================
-  // LIVING YEMENI STREET, MOUNTAIN, NIGHT & RAIN AMBIENCE
+  // LIVING YEMENI STREET, MOUNTAIN, NIGHT (SPEED-GATED CRICKETS) & RAIN AMBIENCE
   // =========================================================================
   setWeather(weatherId: 'morning' | 'sunset' | 'night' | 'rain'): void {
     this.currentWeather = weatherId;
@@ -703,13 +720,43 @@ export class RealAudioEngine {
     this.applyAmbienceTargets();
   }
 
+  updateAmbienceSpeed(speedKmh: number): void {
+    this.currentSpeedKmh = Math.max(0, speedKmh);
+    const target = this.computeNightCricketsGain(this.currentSpeedKmh);
+    this.cricketsTargetGain = target;
+    if (this.cricketsGain && this.ctx && this.decodedReady) {
+      this.cricketsGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
+    }
+  }
+
+  /**
+   * Strict v7-web Night Crickets Speed-Gating:
+   * - Moving (> 20 km/h): virtually silent (<= 0.02, specifically 0.012)
+   * - Stopped / slow at night (< 10 km/h): gentle calm background (0.108 urban .. 0.125 mountain)
+   * - Between 10 and 20 km/h: smooth fade
+   */
+  private computeNightCricketsGain(speedKmh: number): number {
+    if (this.currentWeather !== 'night') return 0.0001;
+    const isMountain = this.currentZone === 'badan_ascent' || this.currentZone === 'badan_mountain';
+    const stoppedGain = isMountain ? 0.125 : 0.108;
+    const movingGain = 0.012;
+    if (speedKmh <= 10) return stoppedGain;
+    if (speedKmh >= 20) return movingGain;
+    const t = (speedKmh - 10) / 10;
+    return stoppedGain + (movingGain - stoppedGain) * t;
+  }
+
   private applyAmbienceTargets(): void {
-    if (!this.ctx || !this.decodedReady) return;
-    const now = this.ctx.currentTime;
     const isRain = this.currentWeather === 'rain';
     const isNight = this.currentWeather === 'night';
     const isMountain = this.currentZone === 'badan_ascent' || this.currentZone === 'badan_mountain';
     const isCity = !isMountain;
+
+    // Always update logical crickets target immediately (even before WebAudio decode finishes)
+    this.cricketsTargetGain = this.computeNightCricketsGain(this.currentSpeedKmh);
+
+    if (!this.ctx || !this.decodedReady) return;
+    const now = this.ctx.currentTime;
 
     // 1. Inside-car rain + gentle windshield wipers ONLY in Rain weather!
     if (this.rainGain) {
@@ -721,31 +768,40 @@ export class RealAudioEngine {
 
     // 2. Soft low city street life (walla) in Al-Thalathin, Al-Majd & Al-Maydan (quieter at night/rain)
     if (this.wallaGain) {
-      const targetWalla = isCity && !isRain ? (isNight ? 0.045 : 0.13) : 0.0001;
+      const targetWalla = isCity && !isRain ? (isNight ? 0.042 : 0.13) : 0.0001;
       this.wallaGain.gain.setTargetAtTime(targetWalla, now, 0.8);
     }
 
-    // 3. Soft mountain breeze & highland trees (leaves) on Ba'dan climb & Taj Ibb!
+    // 3. Soft mountain breeze & highland trees (leaves) on Ba'dan climb & mountain!
     if (this.leavesGain) {
       const targetLeaves = isMountain && !isRain ? 0.17 : 0.0001;
       this.leavesGain.gain.setTargetAtTime(targetLeaves, now, 0.8);
     }
 
-    // 4. Calm night crickets ONLY during Night weather!
+    // 4. Speed-gated night crickets ONLY during Night weather!
     if (this.cricketsGain) {
-      const targetCrickets = isNight ? (isMountain ? 0.14 : 0.09) : 0.0001;
-      this.cricketsGain.gain.setTargetAtTime(targetCrickets, now, 0.8);
+      this.cricketsGain.gain.setTargetAtTime(this.cricketsTargetGain, now, 0.45);
     }
   }
 
   // =========================================================================
-  // QUIET AUTHENTIC SFX: 3 HORNS, CRASH THUD (>=0.75s COOLDOWN), >=65km/h BRAKE
+  // AUTHENTIC SFX: TIRE DRIFT/BRAKE SLIP, DYNAMIC CRASH (0.55s CD), REPAIR & 0ms HORNS
   // =========================================================================
-  updateBrake(intensity: number, speedKmh: number): void {
+  updateTireSlip(slipIntensity: number, speedKmh: number): void {
+    const active = speedKmh >= 18 && slipIntensity >= 0.14 ? Math.min(1, slipIntensity) : 0;
+    const target = active > 0 ? Math.min(0.24, active * 0.24) : 0.0001;
+    this.lastTireSlipGain = active > 0 ? target : 0;
     if (!this.ctx || !this.brakeGain) return;
-    const active = speedKmh >= 65 && intensity > 0.5 ? intensity : 0;
-    const target = active > 0 ? Math.min(0.14, active * 0.14) : 0.0001;
-    this.brakeGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+    const now = this.ctx.currentTime;
+    this.brakeGain.gain.setTargetAtTime(target, now, active > 0 ? 0.045 : 0.07);
+    if (this.brakeSource) {
+      const rate = 0.88 + Math.min(0.26, active * 0.18 + (speedKmh / 140) * 0.10);
+      this.brakeSource.playbackRate.setTargetAtTime(rate, now, 0.06);
+    }
+  }
+
+  updateBrake(intensity: number, speedKmh: number): void {
+    this.updateTireSlip(speedKmh >= 65 && intensity > 0.5 ? intensity : 0, speedKmh);
   }
 
   playCrash(impactSpeedKmh: number): void {
@@ -757,30 +813,51 @@ export class RealAudioEngine {
 
     this.lastCrashAtMs = nowMs;
     const now = this.ctx.currentTime;
-    const strength = Math.max(0.28, Math.min(0.85, impactSpeedKmh / 75));
+    // Scale volume & brightness realistically from light wall scrape to heavy traffic hit!
+    const norm = Math.max(0.15, Math.min(1.0, impactSpeedKmh / 85));
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 980;
+    filter.frequency.value = 650 + norm * 1450;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(strength * 0.42, now + 0.012);
+    gain.gain.linearRampToValueAtTime(0.18 + norm * 0.44, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.55, crashBuf.duration));
 
     const src = this.ctx.createBufferSource();
     src.buffer = crashBuf;
-    src.playbackRate.value = 0.92 + Math.random() * 0.14;
+    src.playbackRate.value = 0.86 + norm * 0.24 + (Math.random() - 0.5) * 0.06;
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxBusGain);
     src.start(now);
-    src.stop(now + Math.min(0.62, crashBuf.duration));
+    src.stop(now + Math.min(0.60, crashBuf.duration));
+  }
+
+  /** Clean mechanical wrench/ratchet confirmation from recorded wiper clip (ZERO oscillators!) */
+  playRepair(): void {
+    if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
+    const buf = this.decodedBuffers.get('wiper');
+    if (!buf) return;
+    const now = this.ctx.currentTime;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 1.48;
+    src.connect(gain);
+    gain.connect(this.sfxBusGain);
+    src.start(now, 0.04, 0.36);
+    src.stop(now + 0.30);
   }
 
   /**
-   * Plays the vehicle's authentic horn (horn_car slot / horn_bus slot / horn_truck air horn).
-   * Stops immediately on finger release with ZERO lingering echo!
+   * 0ms Responsive Authentic Horn (horn_car / horn_bus / horn_truck):
+   * Instant attack on pointerdown & clean instant cutoff on pointerup with ZERO echo or stuttering!
    */
   setHorn(active: boolean): void {
     if (active === this.hornActive) return;
@@ -788,24 +865,27 @@ export class RealAudioEngine {
     if (!this.ctx || !this.sfxBusGain) return;
 
     if (active) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
       const hornBuf = this.decodedBuffers.get(this.activeHorn);
       if (!hornBuf) return;
       this.stopHornNode();
 
-      // Exact clean slot slice from coupled-carla multi-shot horn files (see SOURCES.md!)
+      // Exact clean slot slice from coupled-carla multi-shot horn files (see CREDITS.md!)
       let offsetSec = 0.03;
       let durSec = Math.min(0.70, hornBuf.duration - 0.04);
-      let hornVol = 0.42;
+      let hornVol = 0.44;
 
       if (this.activeHorn === 'horn_car') {
-        // 5 one-shots at 0.9s slots: Shas uses warm slot 0, Sedan alternates slots 1/4, Dabab uses lively slot 3!
+        // 5 one-shots at 0.9s slots: Shas warm slot 0, Sedan slots 1/4, Dabab crisp slot 3
         if (this.activeProfile === 'shas_4x4') {
           offsetSec = 0.04;
           durSec = 0.56;
         } else if (this.activeProfile === 'dabab_mini') {
           offsetSec = 2.74;
           durSec = 0.62;
-          hornVol = 0.36;
+          hornVol = 0.38;
         } else {
           const slots = [0.94, 3.64];
           offsetSec = slots[this.hornToggleIdx % slots.length];
@@ -813,23 +893,24 @@ export class RealAudioEngine {
           durSec = 0.54;
         }
       } else if (this.activeHorn === 'horn_bus') {
-        // 2 one-shots at 3.0s slots: play clean short bus horn in slot 0!
+        // Clean bus horn in slot 0
         offsetSec = 0.04;
-        durSec = 1.24;
-        hornVol = 0.44;
+        durSec = 1.22;
+        hornVol = 0.46;
       } else if (this.activeHorn === 'horn_truck') {
-        // Single real loud air horn in 0.7s slot!
+        // Real pneumatic truck air horn
         offsetSec = 0.03;
         durSec = Math.min(0.64, hornBuf.duration - 0.04);
-        hornVol = 0.48;
+        hornVol = 0.50;
       }
 
       const now = this.ctx.currentTime;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(hornVol, now + 0.02);
-      gain.gain.setValueAtTime(hornVol, now + Math.max(0.05, durSec - 0.06));
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + durSec);
+      // 6ms click-free instant attack, clean sustain, zero tail echo
+      gain.gain.setValueAtTime(0.0005, now);
+      gain.gain.linearRampToValueAtTime(hornVol, now + 0.006);
+      gain.gain.setValueAtTime(hornVol, now + Math.max(0.04, durSec - 0.03));
+      gain.gain.linearRampToValueAtTime(0.0005, now + durSec);
 
       const src = this.ctx.createBufferSource();
       src.buffer = hornBuf;
@@ -860,15 +941,16 @@ export class RealAudioEngine {
       try {
         const now = this.ctx.currentTime;
         oldGain.gain.cancelScheduledValues(now);
-        oldGain.gain.setValueAtTime(Math.max(0.001, oldGain.gain.value), now);
-        oldGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.04);
+        oldGain.gain.setValueAtTime(Math.max(0.0005, oldGain.gain.value), now);
+        // Immediate 22ms smooth anti-click cut (ZERO lingering echo!)
+        oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.022);
       } catch {
         // ignore
       }
     }
     if (oldSrc && this.ctx) {
       try {
-        oldSrc.stop(this.ctx.currentTime + 0.05);
+        oldSrc.stop(this.ctx.currentTime + 0.028);
       } catch {
         // already ended
       }

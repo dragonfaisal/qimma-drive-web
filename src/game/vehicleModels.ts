@@ -411,7 +411,11 @@ export function createVehicleInstance(
       wMesh.name = `Wheel_${idx}`;
       spinPivot.add(wMesh);
 
-      modelSlot.add(steerPivot);
+      if (isPlayer) {
+        root.add(steerPivot);
+      } else {
+        modelSlot.add(steerPivot);
+      }
       wheels.push(spinPivot);
       if (m.isFront) frontPivots.push(steerPivot);
     });

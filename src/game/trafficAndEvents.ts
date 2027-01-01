@@ -341,7 +341,7 @@ export class TrafficAndEvents {
 
     this.trafficCollisionCount++;
 
-    const pushAmt = maxPen + 0.16;
+    const pushAmt = maxPen + 0.18;
     player.pos.x += sepX * pushAmt;
     player.pos.z += sepZ * pushAmt;
 
@@ -349,23 +349,41 @@ export class TrafficAndEvents {
     const lateralDir = sepX * roadRight.x + sepZ * roadRight.z >= 0 ? 1 : -1;
     if (Math.abs(sepX * roadRight.x + sepZ * roadRight.z) < 0.35) {
       const openSide = player.lastProjection.lateral > 0 ? -1 : 1;
-      player.pos.x += roadRight.x * openSide * 0.42;
-      player.pos.z += roadRight.z * openSide * 0.42;
-      player.yaw += openSide * -0.085;
+      player.pos.x += roadRight.x * openSide * 0.48;
+      player.pos.z += roadRight.z * openSide * 0.48;
+      player.yaw += openSide * -0.095;
+      player.velYaw += openSide * -0.075;
     } else {
-      player.yaw += lateralDir * -0.055;
+      player.yaw += lateralDir * -0.065;
+      player.velYaw += lateralDir * -0.05;
     }
 
-    if (Math.abs(player.speed) > 4.5) {
-      player.onImpact?.(player.getSpeedKmh());
-      player.speed *= 0.84;
+    // Realistic mass-aware rebound & impact severity (Water Tanker shoves Sedan, Dabab bounces sharply!)
+    const playerMass = player.vehicle.spec.physics.massKg;
+    const otherMass = dynamicAgent ? dynamicAgent.vehicle.spec.physics.massKg : 1900;
+    const otherSpeed = dynamicAgent ? dynamicAgent.speed * (dynamicAgent.direction === 1 ? 1 : -1) : 0;
+    const relSpeedKmh = Math.max(player.getSpeedKmh() * 0.65, Math.abs(player.speed - otherSpeed) * 3.6);
+    const massRatio = THREE.MathUtils.clamp(otherMass / (playerMass + otherMass), 0.18, 0.85);
+
+    if (relSpeedKmh >= 12) {
+      const contactPos = new THREE.Vector3(
+        (player.pos.x + obsPos.x) * 0.5,
+        player.pos.y + 0.65,
+        (player.pos.z + obsPos.z) * 0.5
+      );
+      const damageDelta = THREE.MathUtils.clamp((relSpeedKmh / 3.4) * (0.65 + massRatio * 0.7), 3.5, 28.0);
+      player.registerCollisionImpact(relSpeedKmh, contactPos, damageDelta);
+
+      // Mass-weighted velocity damping (keeps moving & glancing cleanly, never freezes/sticks!)
+      const retain = THREE.MathUtils.clamp(0.90 - massRatio * 0.28, 0.58, 0.88);
+      player.speed *= retain;
     }
-    player.damagePct = Math.min(100, player.damagePct + 1.8);
     player.syncPostCollision();
 
     if (dynamicAgent) {
-      dynamicAgent.yieldTimer = 3.5;
-      dynamicAgent.lateral += -lateralDir * 0.35;
+      dynamicAgent.yieldTimer = 3.8;
+      dynamicAgent.lateral += -lateralDir * (0.35 + (1 - massRatio) * 0.45);
+      dynamicAgent.speed = Math.max(2.0, dynamicAgent.speed * 0.65);
     }
 
     return true;

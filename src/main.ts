@@ -27,6 +27,7 @@ import { TrafficAndEvents } from './game/trafficAndEvents';
 import { RealAudioEngine } from './game/audio';
 import { MultiTouchControls } from './game/controls';
 import { MultiplayerClient } from './game/multiplayer';
+import { VehicleEffectsManager } from './game/vehicleEffects';
 
 // Register Cache-First PWA Service Worker
 if ('serviceWorker' in navigator) {
@@ -124,6 +125,10 @@ try {
 
 const player = new PlayerController(corridor, canvas, initialVehicle);
 scene.add(player.vehicle.root);
+
+const effects = new VehicleEffectsManager();
+scene.add(effects.root);
+player.attachEffects(effects);
 
 const weather = new WeatherSystem(scene);
 const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex);
@@ -246,7 +251,7 @@ function renderGarageList(): void {
       card.className = 'car-card' + (item.id === currentKind ? ' is-selected' : '');
       const hexStr = '#' + item.defaultPaint.toString(16).padStart(6, '0');
       const eraClass = item.era === 'قديم' ? 'era-old' : item.era === 'متوسط' ? 'era-mid' : 'era-new';
-      const spdPct = Math.min(100, Math.round((item.physics.maxSpeedKmh / 160) * 100));
+      const spdPct = Math.min(100, Math.round((item.physics.maxSpeedKmh / 185) * 100));
 
       card.innerHTML = `
         <div class="car-card-top">
@@ -297,6 +302,7 @@ for (const tab of garageTabBtns) {
 const btnWeather = document.getElementById('btn-weather') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
+const btnRepair = document.getElementById('btn-repair') as HTMLButtonElement;
 const btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
 const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 
@@ -317,6 +323,7 @@ const navFuelEl = document.getElementById('nav-fuel')!;
 const eventBannerEl = document.getElementById('event-banner')!;
 const speedValEl = document.getElementById('speed-val')!;
 const gearBadgeEl = document.getElementById('gear-badge')!;
+const driftBadgeEl = document.getElementById('drift-badge')!;
 const rpmFillEl = document.getElementById('rpm-fill') as HTMLElement;
 
 const minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
@@ -330,6 +337,9 @@ player.onRefuelToast = (msg) => {
 };
 player.onImpact = (kmh) => {
   audio.playCrash(kmh);
+};
+player.onRepair = () => {
+  audio.playRepair();
 };
 audio.setVehicleAudio(player.vehicle.spec.soundProfile, player.vehicle.spec.hornType);
 
@@ -394,9 +404,30 @@ mixerMuteAllBtn.addEventListener('click', () => {
 });
 
 controls.onFirstInteract = () => audio.unlock();
+controls.onBrakeDown = () => {
+  player.onBrakeImmediate();
+};
 controls.onHornStart = () => {
   traffic.onPlayerHorn(player.pos);
   mp.broadcastHorn();
+};
+controls.onHornChange = (active: boolean) => {
+  audio.setHorn(active);
+};
+
+const doRepair = () => {
+  audio.unlock();
+  if (player.isInRepairZone) {
+    if (!player.repairVehicle(player.nearestRepairName)) {
+      toastText = '✅ سيارتك سليمة 100% والوقود ممتلئ!';
+      toastTimer = 2.6;
+    }
+  } else if (player.damagePct > 50) {
+    player.repairVehicle();
+  } else if (player.damagePct > 0 || player.fuelPct < 98) {
+    toastText = `⛽ اتجه لأقرب ورشة/محطة (${player.nearestRepairName} على بعد ${player.nearestRepairDistM} م) أو اضغط إصلاح عند ضرر > 50%`;
+    toastTimer = 3.4;
+  }
 };
 const doCycleCamera = () => {
   audio.unlock();
@@ -423,10 +454,12 @@ controls.onCameraShortcut = doCycleCamera;
 controls.onResetShortcut = doReset;
 controls.onMuteShortcut = doToggleMute;
 controls.onWeatherShortcut = doCycleWeather;
+controls.onRepairShortcut = doRepair;
 
 btnWeather.addEventListener('click', doCycleWeather);
 btnCamera.addEventListener('click', doCycleCamera);
 btnReset.addEventListener('click', doReset);
+btnRepair.addEventListener('click', doRepair);
 btnMute.addEventListener('click', doToggleMute);
 
 // Multiplayer Modal Wiring
@@ -689,6 +722,9 @@ declare global {
       setCamera: (mode: CameraMode) => void;
       setPlayerVehicle: (kind: VehicleKind) => void;
       teleportCheckpoint: (idx: number) => void;
+      teleportToRepairStation: () => void;
+      setSpeedKmh: (kmh: number) => void;
+      repairNow: () => boolean;
       spawnDemoFriend: () => void;
       placeTrafficAhead: (meters?: number) => void;
       stageLiveTrafficShowcase: () => void;
@@ -709,9 +745,26 @@ window.__QIMMA__ = {
   getTelemetry: () => {
     const st = world.getStreamingStats();
     const pool = traffic.getActivePoolSummary();
+    const fx = effects.getStats();
+    const susp = player.getSuspensionState();
     return {
-      speedKmh: Math.round(player.getSpeedKmh()),
-      yaw: Number(player.yaw.toFixed(3)),
+      speedKmh: Number(player.getSpeedKmh().toFixed(2)),
+      signedSpeedKmh: Number((player.speed * 3.6).toFixed(2)),
+      gear: player.getGearLabel(),
+      yaw: Number(player.yaw.toFixed(4)),
+      velYaw: Number(player.velYaw.toFixed(4)),
+      steerAngle: Number(player.steerAngle.toFixed(4)),
+      driftAngleDeg: Number(player.driftAngleDeg.toFixed(2)),
+      maxDriftAngleDeg: Number(player.maxDriftAngleDeg.toFixed(2)),
+      isDrifting: player.isDrifting,
+      tireSlipIntensity: Number(player.tireSlipIntensity.toFixed(3)),
+      bodyPitch: susp.bodyPitch,
+      bodyRoll: susp.bodyRoll,
+      damagePct: Number(player.damagePct.toFixed(1)),
+      fuelPct: Number(player.fuelPct.toFixed(1)),
+      isInRepairZone: player.isInRepairZone,
+      repairCount: player.repairCount,
+      effectsStats: fx,
       x: Number(player.pos.x.toFixed(2)),
       y: Number(player.pos.y.toFixed(2)),
       z: Number(player.pos.z.toFixed(2)),
@@ -721,6 +774,7 @@ window.__QIMMA__ = {
       camera: player.cameraMode,
       playerVehicle: player.vehicle.kind,
       playerVehicleNameAr: player.vehicle.spec.nameAr,
+      playerPhysics: player.vehicle.spec.physics,
       fleetCount: VEHICLE_CATALOG.length,
       hasEnvironmentReflections: Boolean(scene.environment),
       trafficPoolActive: pool.activeCount,
@@ -760,6 +814,18 @@ window.__QIMMA__ = {
     const cp = corridor.checkpoints[Math.max(0, Math.min(corridor.checkpoints.length - 1, idx))];
     if (cp) player.resetToIndex(cp.roadIndex);
   },
+  teleportToRepairStation: () => {
+    const fs = corridor.fuelStations[0];
+    if (fs) {
+      player.resetToIndex(fs.roadIndex);
+      player.pos.set(fs.x, fs.y + 0.05, fs.z);
+      player.syncPostCollision();
+    }
+  },
+  setSpeedKmh: (kmh: number) => {
+    player.speed = kmh / 3.6;
+  },
+  repairNow: () => player.repairVehicle(),
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
   placeTrafficAhead: (meters = 14) => traffic.placeTrafficAhead(player, meters),
   stageLiveTrafficShowcase: () => traffic.stageLiveTrafficShowcase(player),
@@ -770,6 +836,7 @@ window.__QIMMA__ = {
     world.root.visible = false;
     traffic.root.visible = false;
     player.vehicle.root.visible = false;
+    effects.root.visible = false;
     mp.root.visible = false;
     if (lineupGroup) lineupGroup.visible = true;
     hudEl.classList.add('hidden');
@@ -783,6 +850,7 @@ window.__QIMMA__ = {
     world.root.visible = true;
     traffic.root.visible = true;
     player.vehicle.root.visible = true;
+    effects.root.visible = true;
     mp.root.visible = true;
     hudEl.classList.remove('hidden');
     camera.fov = 62;
@@ -834,13 +902,14 @@ function animate(now: number): void {
   const input = controls.getState();
   player.update(dt, input);
   player.updateCamera(camera, dt);
+  effects.update(dt, camera);
   weather.update(player.pos, dt);
   world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, dt, weather.lampLightEnergy);
   const liveEventBanner = traffic.update(dt, player);
   mp.update(dt, player);
 
   audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh(), player.getGearLabel());
-  audio.updateBrake(player.brakeIntensity, player.getSpeedKmh());
+  audio.updateTireSlip(player.tireSlipIntensity, player.getSpeedKmh());
   audio.setHorn(input.horn);
 
   hudAccum += dt;
@@ -851,16 +920,38 @@ function animate(now: number): void {
     zoneNameEl.textContent = corridor.getZoneLabelAr(sample.zone);
     metaElevEl.textContent = `${Math.round(corridor.originElevM + player.pos.y)} م`;
     metaFuelEl.textContent = `وقود ${Math.round(player.fuelPct)}%`;
-    metaDamageEl.textContent = `ضرر ${Math.round(player.damagePct)}%`;
+    const dmgInt = Math.round(player.damagePct);
+    metaDamageEl.textContent = dmgInt > 60 ? `🔥 ضرر ${dmgInt}%` : `ضرر ${dmgInt}%`;
+    metaDamageEl.classList.toggle('meta-damage-warn', dmgInt > 60);
+
+    // Show Workshop / Emergency Repair button clearly when inside a repair station OR when damage > 50%!
+    const showWorkshopRepair = player.isInRepairZone && (player.damagePct > 0.5 || player.fuelPct < 98);
+    const showEmergencyRepair = !showWorkshopRepair && player.damagePct > 50;
+    if (showWorkshopRepair || showEmergencyRepair) {
+      btnRepair.classList.remove('hidden');
+      btnRepair.classList.toggle('is-emergency', showEmergencyRepair);
+      btnRepair.textContent = showWorkshopRepair ? '🔧 إصلاح ووقود' : '🔧 إصلاح طارئ';
+    } else {
+      btnRepair.classList.add('hidden');
+    }
 
     const turn = corridor.getNextTurnInfo(player.roadIndex);
     navTurnEl.textContent = `${turn.arrow} ${turn.text}`;
     const fuelInfo = corridor.getNearestFuelStation(player.pos);
-    navFuelEl.textContent = `⛽ ${fuelInfo.nameAr} (${fuelInfo.distM} م)`;
+    navFuelEl.textContent = player.isInRepairZone
+      ? `🔧 أنت داخل ${fuelInfo.nameAr} — خفف السرعة أو اضغط إصلاح!`
+      : `⛽ ${fuelInfo.nameAr} (${fuelInfo.distM} م)`;
 
     speedValEl.textContent = String(Math.round(player.getSpeedKmh()));
     gearBadgeEl.textContent = player.getGearLabel();
     rpmFillEl.style.width = `${Math.round(player.getRpmNorm() * 100)}%`;
+
+    if (player.isDrifting && player.driftAngleDeg >= 10) {
+      driftBadgeEl.textContent = `تفحيط ${Math.round(player.driftAngleDeg)}°`;
+      driftBadgeEl.classList.remove('hidden');
+    } else {
+      driftBadgeEl.classList.add('hidden');
+    }
 
     if (toastTimer > 0) {
       toastTimer -= 0.08;

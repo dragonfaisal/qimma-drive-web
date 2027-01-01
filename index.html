@@ -47,6 +47,7 @@
 
           <div class="top-actions">
             <button id="btn-garage" class="chip-btn chip-garage" type="button" title="معرض السيارات اليمنية">🚗 الجراج (34)</button>
+            <button id="btn-repair" class="chip-btn chip-repair hidden" type="button" title="إصلاح وتعبئة وقود (F)">🔧 إصلاح</button>
             <button id="btn-weather" class="chip-btn" type="button" title="تغيير الجو">غروب إب</button>
             <button id="btn-camera" class="chip-btn" type="button" title="تغيير الكاميرا">مطاردة</button>
             <button id="btn-reset" class="chip-btn" type="button" title="إعادة للطريق">إعادة</button>
@@ -73,9 +74,12 @@
 
         <!-- BOTTOM CONTROLS: Independent Multi-Touch PointerEvents -->
         <div class="bottom-row">
-          <!-- Bottom Right in RTL (visually right): Gas, Brake/Reverse, Horn -->
+          <!-- Bottom Right in RTL (visually right): Gas, Brake/Reverse, Handbrake/Drift, Horn -->
           <div class="pedals-cluster">
-            <button id="touch-horn" class="pad pad-horn" type="button" data-action="horn">بوري 📣</button>
+            <div class="pedals-top-row">
+              <button id="touch-horn" class="pad pad-horn" type="button" data-action="horn">بوري 📣</button>
+              <button id="touch-drift" class="pad pad-drift" type="button" data-action="drift">جلنط 💨</button>
+            </div>
             <div class="pedals-main">
               <button id="touch-gas" class="pad pad-gas" type="button" data-action="gas">
                 <span class="pad-icon">▲</span>
@@ -88,12 +92,13 @@
             </div>
           </div>
 
-          <!-- Bottom Center: Clean Speedometer & Gear -->
+          <!-- Bottom Center: Clean Speedometer, Gear & Drift Angle -->
           <div class="speed-card">
             <div class="speed-main">
               <span id="speed-val" class="speed-num">0</span>
               <span class="speed-unit">كم/س</span>
               <span id="gear-badge" class="gear-badge">D1</span>
+              <span id="drift-badge" class="drift-badge hidden">تفحيط</span>
             </div>
             <div class="rpm-track"><div id="rpm-fill" class="rpm-fill"></div></div>
           </div>
