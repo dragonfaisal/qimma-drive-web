@@ -565,9 +565,10 @@ export class PlayerController {
         -proj.sample.tangent.z * roadDirSign
       );
       const dYaw = wrapAngle(targetYaw - this.yaw);
-      this.yaw = wrapAngle(this.yaw + THREE.MathUtils.clamp(dYaw, -0.42, 0.42) * Math.min(1, cdt * 9.0));
-      this.velYaw = wrapAngle(this.velYaw + wrapAngle(targetYaw - this.velYaw) * Math.min(1, cdt * 9.5));
-      this.yawAngVel *= 0.4;
+      const dVelYaw = wrapAngle(targetYaw - this.velYaw);
+      this.yaw = wrapAngle(this.yaw + THREE.MathUtils.clamp(dYaw, -0.22, 0.22) * Math.min(1, cdt * 7.5));
+      this.velYaw = wrapAngle(this.velYaw + THREE.MathUtils.clamp(dVelYaw, -0.18, 0.18) * Math.min(1, cdt * 7.5));
+      this.yawAngVel *= 0.65;
       fx = -Math.sin(this.yaw);
       fz = -Math.cos(this.yaw);
 

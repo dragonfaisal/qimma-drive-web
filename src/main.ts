@@ -183,7 +183,8 @@ function applyQualityPreset(preset: QualityPreset): void {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   world.applyQuality(preset, maxAniso);
 
-  btnQuality.textContent = QUALITY_LABELS_AR[preset];
+  btnQuality.textContent = '⚙';
+  btnQuality.title = `الجودة: ${QUALITY_LABELS_AR[preset]}`;
   for (const b of qualityBtns) {
     b.classList.toggle('is-selected', b.dataset.quality === preset);
   }
