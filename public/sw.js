@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v3';
-const ASSETS_CACHE = 'qimmadrive-assets-v3';
+const SHELL_CACHE = 'qimmadrive-shell-v4';
+const ASSETS_CACHE = 'qimmadrive-assets-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -13,7 +13,7 @@ self.addEventListener('install', (event) => {
           './icon.svg',
           './models/vehicles/shas_4x4.glb',
           './audio/engine_loop.wav',
-          './audio/horn.mp3',
+          './audio/horn.wav',
         ])
       )
       .catch(() => {})

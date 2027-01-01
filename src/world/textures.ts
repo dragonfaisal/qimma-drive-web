@@ -145,6 +145,51 @@ export function makeChevronTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Single 1024x1024 Atlas packing 8 crisp Yemeni Arabic shopboards (2 cols x 4 rows) -> 1 draw call per chunk! */
+export function makeShopSignAtlasTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+
+  const entries: [string, string, string][] = [
+    ['بقالة إب الحديثة', '#124f30', '#ffe082'],
+    ['مخبز السعيدة الآلي', '#6f1d1b', '#ffffff'],
+    ['صيدلية الشفاء', '#0e5b78', '#ffffff'],
+    ['مطعم ومندي اللواء الأخضر', '#4e2a1e', '#f5e1b9'],
+    ['قطع غيار الشاص والهايلكس', '#183a5e', '#f7d154'],
+    ['مركز بعدان للاتصالات', '#1a4c3b', '#e6ffe8'],
+    ['بنشر وإطارات الطريق', '#5c2618', '#ffd87a'],
+    ['سوبر ماركت اللواء الأخضر', '#144d2a', '#ffffff'],
+  ];
+
+  const cellW = 512;
+  const cellH = 256;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.direction = 'rtl';
+
+  entries.forEach(([label, bg, fg], idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = col * cellW;
+    const y = row * cellH;
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, cellW, cellH);
+    ctx.strokeStyle = '#f4e8c1';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(x + 12, y + 12, cellW - 24, cellH - 24);
+    ctx.fillStyle = fg;
+    ctx.font = '800 46px Cairo, Tahoma, Arial, sans-serif';
+    ctx.fillText(label, x + cellW / 2, y + cellH / 2, cellW - 54);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 /** Creates ALL real Poly Haven CC0 WebP PBR materials with quality-tier toggling */
 export function createPBRMaterials(maxAnisotropy: number): PBRMaterialRegistry {
   const allTextures: THREE.Texture[] = [];

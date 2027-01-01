@@ -1,11 +1,10 @@
 /**
- * Calm, Warm, Professional Real CC0 Audio Engine (v3-web Sprint A).
- * - ZERO OscillatorNode synthesis and ZERO electric buzz!
- * - Uses gapless 4s low-passed WAV for warm diesel/4x4 purr + live BiquadFilterNode lowpass!
- * - Soft warm vehicle horn.
- * - Muffled tire brake sound ONLY on hard braking above 50 km/h (ZERO city brake screech!).
- * - Gentle mountain rain loop ONLY during rain weather.
- * - Instant mute toggle + DynamicsCompressorNode Limiter.
+ * Calm, Natural Real-Car Recorded CC0 Audio Engine (v4-web Sprint B).
+ * - Genuine contact-mic real car recording (Freesound CC0 #669618, circular equal-power crossfade loop)
+ * - Genuine real recorded car horn (Freesound CC0 #182474, horn.wav)
+ * - Low, gentle, ear-friendly Master Gain (0.38) through DynamicsCompressorNode Limiter
+ * - Smooth natural pitch curve strictly capped within 0.85x .. 1.45x (ZERO buzz or whine!)
+ * - Soft brake sound strictly gated to hard braking >= 50 km/h
  */
 export class RealAudioEngine {
   private ctx: AudioContext | null = null;
@@ -32,14 +31,16 @@ export class RealAudioEngine {
   private decodedReady = false;
   muted = false;
 
+  private readonly MASTER_VOLUME = 0.38; // Soft, comfortable default volume for mobile speakers!
+
   constructor() {
     this.fetchPromise = this.prefetchAudioFiles();
   }
 
   private async prefetchAudioFiles(): Promise<void> {
     const files: [string, string][] = [
-      ['engine', './audio/engine_loop.wav'], // Gapless warm low-frequency PCM WAV -> zero MP3 loop-click buzz!
-      ['horn', './audio/horn.mp3'],
+      ['engine', './audio/engine_loop.wav'], // Genuine Freesound CC0 real car recording (4.0s seamless loop)
+      ['horn', './audio/horn.wav'], // Genuine Freesound CC0 real car horn
       ['brake', './audio/brake.mp3'],
       ['rain', './audio/rain_soft.mp3'],
     ];
@@ -78,14 +79,14 @@ export class RealAudioEngine {
     this.unlocked = true;
 
     this.limiter = this.ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -16;
-    this.limiter.knee.value = 20;
+    this.limiter.threshold.value = -18;
+    this.limiter.knee.value = 22;
     this.limiter.ratio.value = 8;
-    this.limiter.attack.value = 0.005;
-    this.limiter.release.value = 0.16;
+    this.limiter.attack.value = 0.006;
+    this.limiter.release.value = 0.18;
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.muted ? 0 : 0.65;
+    this.masterGain.gain.value = this.muted ? 0 : this.MASTER_VOLUME;
     this.masterGain.connect(this.limiter);
     this.limiter.connect(this.ctx.destination);
 
@@ -106,21 +107,21 @@ export class RealAudioEngine {
     }
     this.decodedReady = true;
 
-    // 1. Warm Low-Frequency 4x4 Engine Loop (routed through live natural low-pass filter!)
+    // 1. Genuine Real Car Engine Loop (routed through warm low-pass filter!)
     const engBuf = this.decodedBuffers.get('engine');
     if (engBuf) {
       this.engineFilter = this.ctx.createBiquadFilter();
       this.engineFilter.type = 'lowpass';
-      this.engineFilter.frequency.value = 260;
-      this.engineFilter.Q.value = 0.7;
+      this.engineFilter.frequency.value = 320;
+      this.engineFilter.Q.value = 0.65;
 
       this.engineGain = this.ctx.createGain();
-      this.engineGain.gain.value = 0.11;
+      this.engineGain.gain.value = 0.22;
 
       this.engineSource = this.ctx.createBufferSource();
       this.engineSource.buffer = engBuf;
       this.engineSource.loop = true;
-      this.engineSource.playbackRate.value = 0.88;
+      this.engineSource.playbackRate.value = 0.85;
 
       this.engineSource.connect(this.engineFilter);
       this.engineFilter.connect(this.engineGain);
@@ -133,7 +134,7 @@ export class RealAudioEngine {
     if (brkBuf) {
       const brkFilter = this.ctx.createBiquadFilter();
       brkFilter.type = 'lowpass';
-      brkFilter.frequency.value = 820;
+      brkFilter.frequency.value = 780;
 
       this.brakeGain = this.ctx.createGain();
       this.brakeGain.gain.value = 0.0001;
@@ -147,11 +148,11 @@ export class RealAudioEngine {
       this.brakeSource.start();
     }
 
-    // 3. Soft Mountain Rain Loop (silent unless Rain weather active!)
+    // 3. Soft Mountain Rain Loop (only active in Rain weather!)
     const rainBuf = this.decodedBuffers.get('rain');
     if (rainBuf) {
       this.rainGain = this.ctx.createGain();
-      this.rainGain.gain.value = this.rainWanted ? 0.15 : 0.0001;
+      this.rainGain.gain.value = this.rainWanted ? 0.18 : 0.0001;
       this.rainGain.connect(this.masterGain);
 
       this.rainSource = this.ctx.createBufferSource();
@@ -165,7 +166,7 @@ export class RealAudioEngine {
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.65, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.MASTER_VOLUME, this.ctx.currentTime, 0.04);
     }
     return this.muted;
   }
@@ -176,29 +177,28 @@ export class RealAudioEngine {
     const clampedRpm = Math.max(0.08, Math.min(1, rpmNorm));
     const speedFactor = Math.min(1, speedKmh / 120);
 
-    // Narrow, warm natural frequency range (0.86 idle -> 1.26 cruising) -> ZERO electric whine!
-    const rate = 0.86 + clampedRpm * 0.24 + speedFactor * 0.16;
-    // Live warm low-pass filter opens smoothly under throttle (230Hz idle -> 420Hz acceleration)
-    const cutoff = 230 + throttle * 110 + speedFactor * 85;
-    const vol = 0.095 + throttle * 0.075 + clampedRpm * 0.03;
+    // Strictly bounded natural pitch range: 0.85x idle -> 1.45x max!
+    const rate = Math.max(0.85, Math.min(1.45, 0.85 + clampedRpm * 0.34 + speedFactor * 0.26));
+    const cutoff = 280 + throttle * 160 + speedFactor * 120;
+    const vol = 0.18 + throttle * 0.12 + clampedRpm * 0.05;
 
-    this.engineSource.playbackRate.setTargetAtTime(rate, now, 0.12);
-    this.engineFilter.frequency.setTargetAtTime(cutoff, now, 0.12);
-    this.engineGain.gain.setTargetAtTime(vol, now, 0.12);
+    this.engineSource.playbackRate.setTargetAtTime(rate, now, 0.14);
+    this.engineFilter.frequency.setTargetAtTime(cutoff, now, 0.14);
+    this.engineGain.gain.setTargetAtTime(vol, now, 0.14);
   }
 
   /** Soft muffled brake sound ONLY when hard braking above 50 km/h! */
   updateBrake(intensity: number, speedKmh: number): void {
     if (!this.ctx || !this.brakeGain) return;
     const active = speedKmh >= 50 && intensity > 0.45 ? intensity : 0;
-    const target = Math.max(0.0001, Math.min(0.075, active * 0.075));
+    const target = Math.max(0.0001, Math.min(0.08, active * 0.08));
     this.brakeGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
   }
 
   setRain(active: boolean): void {
     this.rainWanted = active;
     if (!this.ctx || !this.rainGain) return;
-    this.rainGain.gain.setTargetAtTime(active ? 0.15 : 0.0001, this.ctx.currentTime, 0.35);
+    this.rainGain.gain.setTargetAtTime(active ? 0.18 : 0.0001, this.ctx.currentTime, 0.35);
   }
 
   setHorn(active: boolean): void {
@@ -211,19 +211,14 @@ export class RealAudioEngine {
       if (!hornBuf) return;
       this.stopHornNode();
 
-      const hornFilter = this.ctx.createBiquadFilter();
-      hornFilter.type = 'lowpass';
-      hornFilter.frequency.value = 1300;
-
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.005, this.ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(0.22, this.ctx.currentTime + 0.045);
+      gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.32, this.ctx.currentTime + 0.035);
 
       const src = this.ctx.createBufferSource();
       src.buffer = hornBuf;
-      src.loop = true;
-      src.connect(hornFilter);
-      hornFilter.connect(gain);
+      src.loop = false; // Natural real single car honk!
+      src.connect(gain);
       gain.connect(this.masterGain);
       src.start();
       this.hornSource = src;
@@ -236,7 +231,7 @@ export class RealAudioEngine {
   private stopHornNode(): void {
     if (this.hornGain && this.ctx) {
       try {
-        this.hornGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.035);
+        this.hornGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
       } catch {
         // ignore
       }

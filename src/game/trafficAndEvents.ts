@@ -48,7 +48,7 @@ export class TrafficAndEvents {
     const n = this.corridor.points.length;
     const spawnBase = this.corridor.checkpoints[0]?.roadIndex ?? 24;
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 7; i++) {
       const preset = PRESETS[i % PRESETS.length];
       const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const rank = Math.floor(i / 2);
@@ -320,6 +320,7 @@ export class TrafficAndEvents {
         ag.direction = 1;
       }
       ag.wheelSpin += (ag.speed / 0.39) * cdt;
+      ag.vehicle.root.visible = distPlayer < 195;
       this.placeAgent(ag);
 
       this.resolveCapsulePushOut(player, ag.vehicle.root.position, ag.vehicle.root.rotation.y, ag);
@@ -336,9 +337,10 @@ export class TrafficAndEvents {
       wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink ? 3.2 : 0.4;
       this.placeAgent(wc);
 
+      const d = wc.vehicle.root.position.distanceTo(player.pos);
+      wc.vehicle.root.visible = d < 195;
       this.resolveCapsulePushOut(player, wc.vehicle.root.position, wc.vehicle.root.rotation.y, wc);
 
-      const d = wc.vehicle.root.position.distanceTo(player.pos);
       if (d < bestDist) {
         bestDist = d;
         activeBanner = '🎉 زفة عرس قدامك — خفف السرعة وشاركهم البوري!';
