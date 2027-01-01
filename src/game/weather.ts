@@ -140,24 +140,24 @@ export class WeatherSystem {
       this.lampLightEnergy = 12;
       player.setHeadlights(true, false);
     } else if (id === 'night') {
-      // Deep clear Yemeni mountain night: strong real headlights + warm streetlamp pools + glowing windows!
-      this.skyMat.uniforms.topColor.value.setHex(0x040814);
-      this.skyMat.uniforms.midColor.value.setHex(0x0b1328);
-      this.skyMat.uniforms.horizonColor.value.setHex(0x16223e);
-      this.skyMat.uniforms.bottomColor.value.setHex(0x070b12);
+      // True high-contrast Yemeni mountain night: dark distant asphalt so twin LED/Halogen beams slice vividly!
+      this.skyMat.uniforms.topColor.value.setHex(0x02050d);
+      this.skyMat.uniforms.midColor.value.setHex(0x050a18);
+      this.skyMat.uniforms.horizonColor.value.setHex(0x0b1428);
+      this.skyMat.uniforms.bottomColor.value.setHex(0x04070d);
       this.skyMat.uniforms.sunDir.value.set(-0.52, 0.58, 0.62).normalize();
       this.skyMat.uniforms.sunColor.value.setHex(0xc8dcff);
-      this.skyMat.uniforms.sunIntensity.value = 0.52;
-      this.scene.fog = new THREE.FogExp2(0x0d1526, 0.0021);
-      this.hemiLight.color.setHex(0x4a6499);
-      this.hemiLight.groundColor.setHex(0x0f1816);
-      this.hemiLight.intensity = 0.38;
-      this.sunLight.color.setHex(0x7c9ad8);
-      this.sunLight.intensity = 0.30;
+      this.skyMat.uniforms.sunIntensity.value = 0.44;
+      this.scene.fog = new THREE.FogExp2(0x060a14, 0.0024);
+      this.hemiLight.color.setHex(0x2d4270);
+      this.hemiLight.groundColor.setHex(0x060a0c);
+      this.hemiLight.intensity = 0.16;
+      this.sunLight.color.setHex(0x6886c4);
+      this.sunLight.intensity = 0.14;
       this.sunLight.position.set(-90, 95, 80);
-      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.85));
+      world.facadeMaterials.forEach((m) => (m.emissiveIntensity = 1.95));
       world.lampBulbMat.emissiveIntensity = 3.2;
-      this.lampLightEnergy = 24;
+      this.lampLightEnergy = 16;
       player.setHeadlights(true, true);
     } else if (id === 'morning') {
       this.skyMat.uniforms.topColor.value.setHex(0x236ec8);

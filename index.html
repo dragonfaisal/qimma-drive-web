@@ -50,6 +50,7 @@
             <button id="btn-special" class="chip-btn chip-special hidden" type="button" title="ميزة الفئة">⛰️ دبل 4x4</button>
             <button id="btn-repair" class="chip-btn chip-repair hidden" type="button" title="إصلاح ووقود (F)">🔧 إصلاح</button>
             <button id="btn-weather" class="chip-btn" type="button" title="الطقس">🌅 غروب</button>
+            <button id="btn-beam" class="chip-btn chip-beam hidden" type="button" title="نور عالي / واطي (L)">💡 واطي</button>
             <button id="btn-camera" class="chip-btn" type="button" title="الكاميرا">مطاردة</button>
             <button id="btn-reset" class="chip-btn chip-icon" type="button" aria-label="إعادة للطريق" title="إعادة للطريق">↺</button>
             <button id="btn-quality" class="chip-btn chip-icon" type="button" aria-label="الجودة" title="الجودة">⚙</button>
@@ -206,6 +207,23 @@
               <strong>عالٍ</strong>
               <span>كامل PBR + أعلى حدة</span>
             </button>
+          </div>
+          <div class="density-section">
+            <div class="density-label">🚦 كثافة المرور</div>
+            <div class="density-grid">
+              <button class="density-opt is-selected" data-density="light" type="button">
+                <strong>خفيف</strong>
+                <span>6 سيارات • مريح</span>
+              </button>
+              <button class="density-opt" data-density="medium" type="button">
+                <strong>متوسط</strong>
+                <span>8 سيارات • حيوي</span>
+              </button>
+              <button class="density-opt" data-density="none" type="button">
+                <strong>بدون مرور</strong>
+                <span>طريق مفتوح للتفحيط</span>
+              </button>
+            </div>
           </div>
           <div id="quality-stats" class="quality-stats">القطع النشطة: 0 | الذاكرة المفرّغة: 0</div>
         </div>

@@ -289,6 +289,44 @@ export class VehicleEffectsManager {
     }
   }
 
+  /** Lightweight off-road dirt/grass dust kicked up behind rear tires on road shoulders (0 extra draw calls!) */
+  emitOffroadDust(
+    dt: number,
+    leftWheelPos: THREE.Vector3,
+    rightWheelPos: THREE.Vector3,
+    velYaw: number,
+    speedMs: number
+  ): void {
+    if (speedMs < 2.2) return;
+    const rate = THREE.MathUtils.clamp(speedMs * 0.9, 4, 18);
+    this.tireSmokeAccum += dt * rate;
+    while (this.tireSmokeAccum >= 1.0) {
+      this.tireSmokeAccum -= 1.0;
+      for (const wp of [leftWheelPos, rightWheelPos]) {
+        const p = this.tireSmokePool[this.tireSmokeCursor];
+        this.tireSmokeCursor = (this.tireSmokeCursor + 1) % this.MAX_TIRE_SMOKE;
+        p.active = true;
+        p.age = 0;
+        p.maxAge = 0.65 + Math.random() * 0.35;
+        p.pos.set(
+          wp.x + (Math.random() - 0.5) * 0.3,
+          wp.y + 0.18 + Math.random() * 0.12,
+          wp.z + (Math.random() - 0.5) * 0.3
+        );
+        const backX = Math.sin(velYaw);
+        const backZ = Math.cos(velYaw);
+        p.vel.set(
+          backX * (1.0 + Math.random() * 1.2) + (Math.random() - 0.5) * 1.1,
+          0.75 + Math.random() * 0.65,
+          backZ * (1.0 + Math.random() * 1.2) + (Math.random() - 0.5) * 1.1
+        );
+        p.startScale = 0.42;
+        p.endScale = 1.55;
+        p.rotZ = Math.random() * Math.PI * 2;
+      }
+    }
+  }
+
   emitSparks(contactPos: THREE.Vector3, impactStrength: number): void {
     const count = Math.round(12 + THREE.MathUtils.clamp(impactStrength, 0, 1) * 16);
     for (let i = 0; i < count; i++) {

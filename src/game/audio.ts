@@ -381,7 +381,7 @@ export class RealAudioEngine {
   private lastGearIndex = 1;
   private shiftDipTimer = 0;
   private lastCrashAtMs = 0;
-  private readonly CRASH_COOLDOWN_MS = 520;
+  private readonly CRASH_COOLDOWN_MS = 850;
 
   // Comfortable Master Volume through DynamicsCompressor
   private readonly MASTER_VOLUME = 0.36;
@@ -1143,7 +1143,11 @@ export class RealAudioEngine {
     src.stop(now + dur + 0.02);
   }
 
-  /** Multi-intensity clearly audible collision impact sound (light scrape vs heavy smash!) */
+  /**
+   * Two-tier non-irritating deep collision sound (v8.6-web, >=850ms cooldown, strictly Low-Pass < 2400Hz):
+   * - Light sideswipe / graze (< 34 km/h): very low-pass muffled short bump (620-960Hz, gentle gain)
+   * - Hard impact (>= 34 km/h): warm punchy bass thud (1100-2200Hz Low-Pass + LowShelf, ZERO metallic screech!)
+   */
   playCrash(impactSpeedKmh: number): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const nowMs = performance.now();
@@ -1153,25 +1157,38 @@ export class RealAudioEngine {
 
     this.lastCrashAtMs = nowMs;
     const now = this.ctx.currentTime;
-    const norm = Math.max(0.18, Math.min(1.0, impactSpeedKmh / 78));
+    const isLight = impactSpeedKmh < 34;
+    const norm = Math.max(0.15, Math.min(1.0, impactSpeedKmh / 85));
+
+    const bassPunch = this.ctx.createBiquadFilter();
+    bassPunch.type = 'lowshelf';
+    bassPunch.frequency.value = 105;
+    bassPunch.gain.value = isLight ? 2.0 : 4.8;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 780 + norm * 1750;
+    filter.Q.value = 0.65;
+    // Strictly below 2800Hz (max ~2200Hz) to eliminate any metallic harshness!
+    filter.frequency.value = isLight ? 620 + norm * 380 : 1120 + norm * 1080;
+
+    const dur = isLight ? Math.min(0.20, crashBuf.duration) : Math.min(0.44, crashBuf.duration);
+    const peakGain = isLight ? 0.13 + norm * 0.10 : 0.28 + norm * 0.24;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.28 + norm * 0.56, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + Math.min(0.58, crashBuf.duration));
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.010);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     const src = this.ctx.createBufferSource();
     src.buffer = crashBuf;
-    src.playbackRate.value = 0.84 + norm * 0.26 + (Math.random() - 0.5) * 0.05;
-    src.connect(filter);
+    // Lower pitch gives warm heavy body thud instead of sharp tinny crunch
+    src.playbackRate.value = isLight ? 0.80 + Math.random() * 0.06 : 0.72 + norm * 0.14;
+    src.connect(bassPunch);
+    bassPunch.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxBusGain);
     src.start(now);
-    src.stop(now + Math.min(0.62, crashBuf.duration));
+    src.stop(now + dur + 0.03);
   }
 
   /** Reactive angry traffic horn when player hits or cuts off a smart traffic bot! */

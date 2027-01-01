@@ -587,6 +587,72 @@ body,
   text-align: center;
 }
 
+.density-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.density-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-gold);
+}
+
+.density-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.density-opt {
+  appearance: none;
+  border: 1.5px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-family: inherit;
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.density-opt strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e8eef6;
+}
+
+.density-opt span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.density-opt.is-selected {
+  border-color: #46c8f5;
+  background: rgba(48, 175, 232, 0.22);
+}
+
+.density-opt.is-selected strong {
+  color: #8ee2ff;
+}
+
+.chip-beam {
+  background: rgba(30, 56, 98, 0.88);
+  border-color: rgba(140, 206, 255, 0.48);
+  color: #e6f4ff;
+}
+
+.chip-beam.is-high {
+  background: rgba(44, 128, 224, 0.94);
+  border-color: #bfe6ff;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(120, 202, 255, 0.55);
+}
+
 /* GARAGE (34 YEMENI VEHICLES) MODAL */
 .chip-garage {
   background: rgba(168, 114, 24, 0.88);

@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v8.5';
-const ASSETS_CACHE = 'qimmadrive-assets-v8.5';
+const SHELL_CACHE = 'qimmadrive-shell-v8.6';
+const ASSETS_CACHE = 'qimmadrive-assets-v8.6';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

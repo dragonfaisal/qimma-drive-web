@@ -23,7 +23,7 @@ import {
 } from './game/vehicleModels';
 import { CameraMode, PlayerController } from './game/playerController';
 import { WeatherId, WeatherSystem } from './game/weather';
-import { TrafficAndEvents } from './game/trafficAndEvents';
+import { TrafficAndEvents, TrafficDensity } from './game/trafficAndEvents';
 import { RealAudioEngine } from './game/audio';
 import { MultiTouchControls } from './game/controls';
 import { MultiplayerClient } from './game/multiplayer';
@@ -129,6 +129,7 @@ scene.add(player.vehicle.root);
 const effects = new VehicleEffectsManager();
 scene.add(effects.root);
 player.attachEffects(effects);
+player.attachSolidColliders(world.getNearbySolidBoxes);
 
 const weather = new WeatherSystem(scene);
 const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex);
@@ -203,6 +204,37 @@ for (const b of qualityBtns) {
   b.addEventListener('click', () => {
     const q = (b.dataset.quality || 'auto') as QualityPreset;
     applyQualityPreset(q);
+    qualityModal.classList.add('hidden');
+  });
+}
+
+// Traffic Density Control (خفيف / متوسط / بدون مرور — default 'light' for zero crowding!)
+const densityBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.density-opt'));
+function applyTrafficDensity(mode: TrafficDensity): void {
+  traffic.setDensity(mode);
+  try {
+    localStorage.setItem('qimmadrive_traffic_density', mode);
+  } catch {
+    // ignore
+  }
+  for (const b of densityBtns) {
+    b.classList.toggle('is-selected', b.dataset.density === mode);
+  }
+}
+let savedDensity: TrafficDensity = 'light';
+try {
+  const d = localStorage.getItem('qimmadrive_traffic_density') as TrafficDensity | null;
+  if (d === 'light' || d === 'medium' || d === 'none') savedDensity = d;
+} catch {
+  // ignore
+}
+applyTrafficDensity(savedDensity);
+for (const b of densityBtns) {
+  b.addEventListener('click', () => {
+    const mode = (b.dataset.density || 'light') as TrafficDensity;
+    applyTrafficDensity(mode);
+    const lbl = mode === 'none' ? 'بدون مرور' : mode === 'medium' ? 'متوسط (8 سيارات)' : 'خفيف (6 سيارات)';
+    showCornerToast(`🚦 المرور: ${lbl}`);
     qualityModal.classList.add('hidden');
   });
 }
@@ -311,6 +343,7 @@ for (const tab of garageTabBtns) {
 // HUD, WEATHER, MULTI-TOUCH & MULTIPLAYER WIRING
 // =========================================================================
 const btnWeather = document.getElementById('btn-weather') as HTMLButtonElement;
+const btnBeam = document.getElementById('btn-beam') as HTMLButtonElement;
 const btnCamera = document.getElementById('btn-camera') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnRepair = document.getElementById('btn-repair') as HTMLButtonElement;
@@ -319,11 +352,19 @@ const btnFullscreen = document.getElementById('btn-fullscreen') as HTMLButtonEle
 const btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
 const btnMp = document.getElementById('btn-mp') as HTMLButtonElement;
 
+const syncBeamButton = () => {
+  const isNight = weather.current === 'night';
+  btnBeam.classList.toggle('hidden', !isNight);
+  btnBeam.classList.toggle('is-high', player.highBeam);
+  btnBeam.textContent = player.highBeam ? '🔦 عالي' : '💡 واطي';
+};
+
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   audio.setWeather(id);
-  scene.environmentIntensity = id === 'night' ? 0.14 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = id === 'night' ? 0.92 : id === 'rain' ? 1.00 : 1.04;
+  scene.environmentIntensity = id === 'night' ? 0.08 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = id === 'night' ? 0.95 : id === 'rain' ? 1.00 : 1.04;
+  syncBeamButton();
 };
 setWeatherState('sunset');
 
@@ -534,8 +575,15 @@ const doCycleWeather = () => {
   btnWeather.textContent = weather.cycle(world, player);
   audio.setWeather(weather.current);
   scene.environmentIntensity =
-    weather.current === 'night' ? 0.14 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = weather.current === 'night' ? 0.92 : weather.current === 'rain' ? 1.00 : 1.04;
+    weather.current === 'night' ? 0.08 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = weather.current === 'night' ? 0.95 : weather.current === 'rain' ? 1.00 : 1.04;
+  syncBeamButton();
+};
+const doToggleBeam = () => {
+  audio.unlock();
+  const isHigh = player.toggleHighBeam();
+  syncBeamButton();
+  showCornerToast(isHigh ? '🔦 نور عالي (LED 95م)' : '💡 نور واطي (50م)');
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -543,8 +591,10 @@ controls.onResetShortcut = doReset;
 controls.onMuteShortcut = doToggleMute;
 controls.onWeatherShortcut = doCycleWeather;
 controls.onRepairShortcut = doRepair;
+controls.onBeamShortcut = doToggleBeam;
 
 btnWeather.addEventListener('click', doCycleWeather);
+btnBeam.addEventListener('click', doToggleBeam);
 btnCamera.addEventListener('click', doCycleCamera);
 btnReset.addEventListener('click', doReset);
 btnRepair.addEventListener('click', doRepair);
@@ -807,6 +857,8 @@ declare global {
       getTelemetry: () => Record<string, unknown>;
       setWeather: (id: WeatherId) => void;
       setQuality: (preset: QualityPreset) => void;
+      setTrafficDensity: (mode: TrafficDensity) => void;
+      setHighBeam: (high: boolean) => void;
       setCamera: (mode: CameraMode) => void;
       setPlayerVehicle: (kind: VehicleKind) => void;
       toggleSpecial: () => boolean;
@@ -816,6 +868,7 @@ declare global {
       repairNow: () => boolean;
       spawnDemoFriend: () => void;
       placeTrafficAhead: (meters?: number) => void;
+      placeBotBehindPlayer: (meters?: number) => void;
       stageLiveTrafficShowcase: () => void;
       showVehiclesLineup: (mode?: LineupMode) => void;
       hideVehiclesLineup: () => void;
@@ -872,13 +925,17 @@ window.__QIMMA__ = {
       bodyRoll: susp.bodyRoll,
       specialActive: player.specialActive,
       specialAbility: v.spec.specialAbility,
+      highBeam: player.highBeam,
+      hasSpotLightCookieMap: Boolean(v.spotLight?.map && v.spotLightL?.map),
+      headlightColorHex: v.headlightColorHex ? '#' + v.headlightColorHex.toString(16).padStart(6, '0') : '#eaf4ff',
       nightHeadlightsRoadLit: Boolean(
-        v.beamGroup?.visible &&
-          (v.spotLight?.intensity ?? 0) >= 20 &&
-          (v.spotLight?.intensity ?? 0) <= 32
+        v.spotLight?.map &&
+          (v.spotLight?.intensity ?? 0) >= 35 &&
+          v.volumetricGroup?.visible
       ),
       spotLightIntensity: v.spotLight?.intensity ?? 0,
-      headlightPoolOpacity: v.headlightPoolMat?.opacity ?? 0,
+      spotLightDistance: v.spotLight?.distance ?? 0,
+      volumetricOpacity: v.volumetricMat?.opacity ?? 0,
       toneMappingExposure: Number(renderer.toneMappingExposure.toFixed(2)),
       damagePct: Number(player.damagePct.toFixed(1)),
       fuelPct: Number(player.fuelPct.toFixed(1)),
@@ -902,14 +959,18 @@ window.__QIMMA__ = {
       playerAudioSignature: v.spec.audioSignature,
       fleetCount: VEHICLE_CATALOG.length,
       hasEnvironmentReflections: Boolean(scene.environment),
+      trafficDensity: pool.density,
       trafficPoolActive: pool.activeCount,
       trafficPoolVisible: pool.visibleCount,
       trafficUniqueKinds: pool.uniqueKinds.length,
       trafficCollisionCount: traffic.trafficCollisionCount,
       trafficReactionCount: pool.trafficReactionCount,
       trafficAngryHornCount: pool.trafficAngryHornCount,
-      trafficOvertakeCount: pool.trafficOvertakeCount,
       trafficLookaheadBrakeCount: pool.trafficLookaheadBrakeCount,
+      botOverlapCount: pool.botOverlapCount,
+      botRearEndPlayerCount: pool.botRearEndPlayerCount,
+      botWrongLaneCount: pool.botWrongLaneCount,
+      botEmergencyStopCount: pool.botEmergencyStopCount,
       maxTrafficYawErrorDeg: pool.maxAgentYawErrorDeg,
       trafficSpawnSignature: pool.spawnSignature,
       weddingStartIdx: pool.weddingStartIdx,
@@ -919,6 +980,10 @@ window.__QIMMA__ = {
       brakeIntensity: Number(player.brakeIntensity.toFixed(2)),
       stuck: player.stuck,
       wallSlideCount: player.wallSlideCount,
+      visibleSolidCollisionCount: player.visibleSolidCollisionCount,
+      isOffroad: player.isOffroad,
+      offroadDepthM: Number(player.offroadDepthM.toFixed(2)),
+      maxOffroadDepthM: Number(player.maxOffroadDepthM.toFixed(2)),
       qualityPreset: currentQuality,
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
@@ -938,6 +1003,11 @@ window.__QIMMA__ = {
   },
   setWeather: (id: WeatherId) => setWeatherState(id),
   setQuality: (preset: QualityPreset) => applyQualityPreset(preset),
+  setTrafficDensity: (mode: TrafficDensity) => applyTrafficDensity(mode),
+  setHighBeam: (high: boolean) => {
+    player.setHighBeam(high);
+    syncBeamButton();
+  },
   setCamera: (mode: CameraMode) => {
     while (player.cameraMode !== mode) {
       btnCamera.textContent = player.cycleCamera();
@@ -963,6 +1033,7 @@ window.__QIMMA__ = {
   repairNow: () => player.repairVehicle(),
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
   placeTrafficAhead: (meters = 14) => traffic.placeTrafficAhead(player, meters),
+  placeBotBehindPlayer: (meters = 22) => traffic.placeBotBehindPlayer(player, meters),
   stageLiveTrafficShowcase: () => traffic.stageLiveTrafficShowcase(player),
   showVehiclesLineup: (mode: LineupMode = 'cat1') => {
     populateLineupMode(mode);

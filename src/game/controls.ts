@@ -29,6 +29,7 @@ export class MultiTouchControls {
   onMuteShortcut?: () => void;
   onWeatherShortcut?: () => void;
   onRepairShortcut?: () => void;
+  onBeamShortcut?: () => void;
 
   constructor() {
     const bindPad = (id: string, action: PadAction) => {
@@ -111,6 +112,7 @@ export class MultiTouchControls {
         else if (e.code === 'KeyM') this.onMuteShortcut?.();
         else if (e.code === 'KeyN') this.onWeatherShortcut?.();
         else if (e.code === 'KeyF') this.onRepairShortcut?.();
+        else if (e.code === 'KeyL') this.onBeamShortcut?.();
         else if (e.code === 'ArrowDown' || e.code === 'KeyS') this.onBrakeDown?.();
         else if (e.code === 'KeyH') this.syncHornImmediate();
       }

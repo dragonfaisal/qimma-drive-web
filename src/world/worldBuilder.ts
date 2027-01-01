@@ -40,6 +40,15 @@ interface TreeAsset {
   material: THREE.Material | THREE.Material[];
 }
 
+export interface SolidBoxCollider {
+  x: number;
+  z: number;
+  halfW: number;
+  halfD: number;
+  rotY: number;
+  label: string;
+}
+
 interface LoadedChunk {
   id: number;
   group: THREE.Group;
@@ -47,6 +56,7 @@ interface LoadedChunk {
   uniqueMaterials: THREE.Material[];
   uniqueTextures: THREE.Texture[];
   lampPositions: THREE.Vector3[];
+  solidBoxes: SolidBoxCollider[];
   treeAnchors: { pos: THREE.Vector3; variant: number; scale: number; rotY: number }[];
   treesPopulated: boolean;
 }
@@ -65,6 +75,7 @@ export interface WorldHandles {
     dt: number,
     lampLightEnergy: number
   ) => void;
+  getNearbySolidBoxes: (x: number, z: number, radius?: number) => SolidBoxCollider[];
   getStreamingStats: () => {
     activeChunks: number[];
     loadedCount: number;
@@ -670,6 +681,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       uniqueMaterials: [],
       uniqueTextures: [],
       lampPositions: [],
+      solidBoxes: [],
       treeAnchors: [],
       treesPopulated: false,
     };
@@ -736,6 +748,16 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
 
     // 4. INSTANCED YEMENI BUILDINGS + -14m STONE PLINTHS + PARAPETS + TANKS + MERGED SHOP SIGNS (7 DCs TOTAL!)
     const validBuildings = data.buildings.filter((b) => Math.hypot(b.x - mj.x, b.z - mj.z) >= 36);
+    for (const b of validBuildings) {
+      chunk.solidBoxes.push({
+        x: b.x,
+        z: b.z,
+        halfW: b.w * 0.5,
+        halfD: b.d * 0.5,
+        rotY: b.rotY,
+        label: 'building',
+      });
+    }
     if (validBuildings.length > 0) {
       const dummy = new THREE.Object3D();
       const stoneList: ChunkBuilding[] = [];
@@ -1164,7 +1186,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       }
     }
 
-    lampPoolMat.opacity = lampLightEnergy >= 20 ? 0.34 : lampLightEnergy > 8 ? 0.16 : 0.0;
+    lampPoolMat.opacity = lampLightEnergy >= 14 ? 0.20 : lampLightEnergy > 8 ? 0.12 : 0.0;
     if (lampLightEnergy <= 0.1) {
       for (const pl of lampLightPool) pl.visible = false;
       return;
@@ -1196,6 +1218,22 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     materials.applyQuality(preset, maxAniso);
   };
 
+  const getNearbySolidBoxes = (x: number, z: number, radius = 26): SolidBoxCollider[] => {
+    const out: SolidBoxCollider[] = [];
+    const r2 = radius * radius;
+    for (const chunk of loadedChunks.values()) {
+      for (const box of chunk.solidBoxes) {
+        const dx = box.x - x;
+        const dz = box.z - z;
+        const pad = Math.max(box.halfW, box.halfD);
+        if (dx * dx + dz * dz <= (radius + pad) * (radius + pad) && dx * dx + dz * dz <= r2 + pad * pad + 2 * radius * pad) {
+          out.push(box);
+        }
+      }
+    }
+    return out;
+  };
+
   return {
     root,
     materials,
@@ -1204,6 +1242,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     lampBulbMat,
     applyQuality,
     updateStreaming,
+    getNearbySolidBoxes,
     getStreamingStats: () => ({
       activeChunks: [...loadedChunks.keys()].sort((a, b) => a - b),
       loadedCount: loadedChunks.size,
