@@ -970,7 +970,7 @@ export class TrafficAndEvents {
 
       const wRad = Math.max(0.24, ag.vehicle.spec.wheelRadius);
       ag.wheelSpin += (ag.speed / wRad) * cdt;
-      ag.vehicle.root.visible = distPlayer < 165;
+      ag.vehicle.root.visible = distPlayer < 115;
     }
 
     // 2. Update Wedding Convoy (strictly right lane, obeys player & bot braking!)
@@ -1013,7 +1013,7 @@ export class TrafficAndEvents {
       const wRad = Math.max(0.28, wc.vehicle.spec.wheelRadius);
       wc.wheelSpin += (wc.speed / wRad) * cdt;
       wc.vehicle.brakeLightMat.emissiveIntensity = hazardBlink || emergency || wc.speed < 0.4 ? 4.2 : 0.4;
-      wc.vehicle.root.visible = wc.vehicle.root.position.distanceTo(player.pos) < 165;
+      wc.vehicle.root.visible = wc.vehicle.root.position.distanceTo(player.pos) < 115;
     }
 
     // 3. Enforce Deterministic Hard Non-Overlap Guard + Place All Agents + Run Live Overlap Audit!

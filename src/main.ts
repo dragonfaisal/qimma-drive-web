@@ -8,15 +8,16 @@ import {
   ALL_VEHICLE_KINDS,
   auditVehicle,
   BuiltVehicle,
-  CATEGORY_LABELS_AR,
   createVehicleInstance,
   FLAGSHIP_REAL_VEHICLES,
   getCatalogByCategory,
   getLoadedVehicleModels,
   preloadAllRealVehicles,
   preloadCoreVehicle,
+  preloadSketchfabVehicles,
   preloadTrafficVehicles,
   setVehicleContactShadowTexture,
+  SKETCHFAB_VEHICLES,
   VEHICLE_CATALOG,
   VEHICLE_MAP,
   VehicleAuditResult,
@@ -30,6 +31,16 @@ import { RealAudioEngine } from './game/audio';
 import { MultiTouchControls } from './game/controls';
 import { MultiplayerClient } from './game/multiplayer';
 import { VehicleEffectsManager } from './game/vehicleEffects';
+import { GarageShowroom3D } from './game/garageShowroom';
+import { ZeroGlitchCockpitPass } from './game/cockpitPass';
+import {
+  GlassTint,
+  loadVehicleCustomization,
+  PAINT_PRESETS,
+  PaintFinish,
+  RimColorId,
+  VehicleCustomConfig,
+} from './game/vehicleCustomization';
 
 // Register Cache-First PWA Service Worker
 if ('serviceWorker' in navigator) {
@@ -83,8 +94,9 @@ const { renderer, contextLabel } = initRes;
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 renderer.setSize(window.innerWidth, window.innerHeight, false);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+// v9.5-web: True AgX Filmic Tone Mapping (exposure = 1.15) — rich dark-mountain contrast & zero white highlight clipping!
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.15;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -92,12 +104,13 @@ const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerH
 
 // =========================================================================
 // PBR ENVIRONMENT REFLECTIONS (PMREMGenerator + RoomEnvironment)
-// Gives realistic sky/automotive clearcoat reflections on all 34 vehicles!
+// Gives realistic sky/automotive clearcoat reflections on all 34 vehicles & 3D Showroom!
 // =========================================================================
+let sharedEnvTex: THREE.Texture | null = null;
 try {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
+  sharedEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = sharedEnvTex;
   scene.environmentIntensity = 0.52;
   pmrem.dispose();
 } catch {
@@ -112,12 +125,12 @@ scene.add(world.root);
 // Share soft contact shadow WebP texture with all vehicles
 setVehicleContactShadowTexture(world.materials.contactShadowTex);
 
-// 2. Fast-Start Core: pre-warm default Shas + real CC0 GLBs + custom GLB manifest
+// 2. Fast-Start Core: pre-warm default Shas + Hilux 2026 + Traffic LODs
 preloadCoreVehicle().finally(() => {
   preloadTrafficVehicles();
 });
 
-let initialVehicle: VehicleKind = 'shas_new';
+let initialVehicle: VehicleKind = 'santafe_new';
 try {
   const savedCar = localStorage.getItem('qimmadrive_vehicle') as VehicleKind | null;
   if (savedCar && savedCar in VEHICLE_MAP) initialVehicle = savedCar;
@@ -138,6 +151,10 @@ const weather = new WeatherSystem(scene);
 const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex);
 scene.add(traffic.root);
 player.attachSubstepTrafficCollider(() => traffic.resolvePlayerTrafficCollisions(player));
+
+// v9.5-web: Full-Screen Interactive 3D Showroom Garage + Zero-Glitch Second-Pass 3D Cockpit!
+const showroom = new GarageShowroom3D(canvas, sharedEnvTex);
+const cockpit = new ZeroGlitchCockpitPass(window.innerWidth / window.innerHeight);
 
 // 3. Real CC0 Audio Engine (ZERO OscillatorNode!)
 const audio = new RealAudioEngine();
@@ -244,16 +261,43 @@ for (const b of densityBtns) {
 }
 
 // =========================================================================
-// GARAGE MODAL (34 AUTHENTIC YEMENI VEHICLES ACROSS 4 CATEGORIES!)
+// FULL-SCREEN 3D INTERACTIVE SHOWROOM GARAGE (v9.5-web — LIVE CUSTOMIZATION!)
 // =========================================================================
 const btnGarage = document.getElementById('btn-garage') as HTMLButtonElement;
-const garageModal = document.getElementById('garage-modal')!;
+const showroomOverlay = document.getElementById('showroom-overlay')!;
 const garageBody = document.getElementById('garage-body')!;
 const garageTabBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.garage-tab'));
-let activeGarageCat: 'all' | VehicleCategory = 'all';
+const srCarName = document.getElementById('sr-car-name')!;
+const srCarSub = document.getElementById('sr-car-sub')!;
+const srEnginePill = document.getElementById('sr-engine-pill')!;
+const srStatsBars = document.getElementById('sr-stats-bars')!;
+const srPaintSwatches = document.getElementById('sr-paint-swatches')!;
+const srFinishBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#sr-finish-seg .sr-seg-btn'));
+const srTintBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#sr-tint-seg .sr-seg-btn'));
+const srRimBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('#sr-rim-seg .sr-seg-btn'));
+const srHeightSlider = document.getElementById('sr-height-slider') as HTMLInputElement;
+const srHeightVal = document.getElementById('sr-height-val')!;
+const srAccBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.sr-acc-btn[data-acc]'));
+const srHlTypeBtn = document.getElementById('sr-hl-type-btn') as HTMLButtonElement;
+const srPlateInput = document.getElementById('sr-plate-input') as HTMLInputElement;
+const srBtnRev = document.getElementById('sr-btn-rev') as HTMLButtonElement;
+const srBtnHorn = document.getElementById('sr-btn-horn') as HTMLButtonElement;
+const srBtnLights = document.getElementById('sr-btn-lights') as HTMLButtonElement;
+const srBtnDrive = document.getElementById('sr-btn-drive') as HTMLButtonElement;
+const hudLayerEl = document.getElementById('hud')!;
+
+let activeGarageCat: 'sketchfab' | 'all' | VehicleCategory = 'sketchfab';
+
+function syncCockpitHoodColor(): void {
+  const spec = player.vehicle.spec;
+  const cfg = loadVehicleCustomization(spec.id, spec.defaultPaint, spec.era === 'قديم');
+  cockpit.setHoodPaint(cfg.paintHex);
+}
+syncCockpitHoodColor();
 
 function selectPlayerVehicle(kind: VehicleKind): void {
   player.setVehicle(kind, scene);
+  syncCockpitHoodColor();
   audio.setVehicleAudio(
     player.vehicle.spec.engineBank,
     player.vehicle.spec.hornType,
@@ -269,79 +313,184 @@ function selectPlayerVehicle(kind: VehicleKind): void {
   showCornerToast(`🚗 ${player.vehicle.spec.nameAr}`);
 }
 
-function renderGarageList(): void {
-  const cats: VehicleCategory[] = activeGarageCat === 'all' ? [1, 2, 3, 4] : [activeGarageCat];
-  const currentKind = player.vehicle.kind;
+function syncShowroomCustomizationUI(kind: VehicleKind, cfg: VehicleCustomConfig): void {
+  const item = VEHICLE_MAP[kind];
+  srCarName.textContent = item.nameAr;
+  srCarSub.textContent = `${item.subtitleAr} • اسحب لتدوير السيارة 360°`;
+  srEnginePill.textContent = item.engineLabelAr;
+
+  const p = item.physics;
+  const spdPct = Math.min(100, Math.round((p.maxSpeedKmh / 200) * 100));
+  srStatsBars.innerHTML = `
+    <div class="car-stat-row"><span>السرعة</span><div class="stat-bar"><div class="stat-bar-fill stat-speed" style="width:${spdPct}%"></div></div><span class="stat-val">${p.maxSpeedKmh}</span></div>
+    <div class="car-stat-row"><span>التسارع</span><div class="stat-bar"><div class="stat-bar-fill stat-accel" style="width:${p.accelRating}%"></div></div><span class="stat-val">${p.accelRating}</span></div>
+    <div class="car-stat-row"><span>الثبات</span><div class="stat-bar"><div class="stat-bar-fill stat-stab" style="width:${p.stabilityRating}%"></div></div><span class="stat-val">${p.stabilityRating}</span></div>
+    <div class="car-stat-row"><span>الفرامل</span><div class="stat-bar"><div class="stat-bar-fill stat-brake" style="width:${p.brakeRating}%"></div></div><span class="stat-val">${p.brakeRating}</span></div>
+    <div class="car-stat-row"><span>العزم</span><div class="stat-bar"><div class="stat-bar-fill stat-torque" style="width:${p.torqueRating}%"></div></div><span class="stat-val">${p.torqueRating}</span></div>
+    <div class="car-stat-row"><span>التفحيط</span><div class="stat-bar"><div class="stat-bar-fill stat-drift" style="width:${p.driftRating}%"></div></div><span class="stat-val">${p.driftRating}</span></div>
+  `;
+
+  srPaintSwatches.innerHTML = '';
+  for (const sw of PAINT_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sr-swatch-btn' + (cfg.paintHex.toLowerCase() === sw.hex.toLowerCase() ? ' is-active' : '');
+    b.style.background = sw.hex;
+    b.title = sw.labelAr;
+    b.addEventListener('click', () => {
+      const next = showroom.updateConfig({ paintHex: sw.hex });
+      syncShowroomCustomizationUI(showroom.getKind(), next);
+    });
+    srPaintSwatches.appendChild(b);
+  }
+
+  for (const b of srFinishBtns) b.classList.toggle('is-active', b.dataset.finish === cfg.paintFinish);
+  for (const b of srTintBtns) b.classList.toggle('is-active', b.dataset.tint === cfg.glassTint);
+  for (const b of srRimBtns) b.classList.toggle('is-active', b.dataset.rim === cfg.rimColor);
+  srHeightSlider.value = String(cfg.rideHeightCm);
+  srHeightVal.textContent = `${cfg.rideHeightCm > 0 ? '+' : ''}${cfg.rideHeightCm} سم`;
+
+  for (const b of srAccBtns) {
+    const k = b.dataset.acc as keyof VehicleCustomConfig;
+    b.classList.toggle('is-active', Boolean(cfg[k]));
+  }
+  srHlTypeBtn.textContent = cfg.headlightType === 'led6000' ? '💡 LED 6000K' : '🔆 هالوجين 3200K';
+  srHlTypeBtn.classList.toggle('is-active', cfg.headlightType === 'led6000');
+  srPlateInput.value = cfg.plateNumber;
+  srBtnLights.classList.toggle('is-on', showroom.headlightsOn);
+}
+
+function renderShowroomStrip(): void {
+  const items =
+    activeGarageCat === 'sketchfab'
+      ? SKETCHFAB_VEHICLES.map((id) => VEHICLE_MAP[id])
+      : activeGarageCat === 'all'
+        ? VEHICLE_CATALOG
+        : getCatalogByCategory(activeGarageCat);
+  const selected = showroom.getKind();
 
   garageBody.innerHTML = '';
-  for (const cat of cats) {
-    const meta = CATEGORY_LABELS_AR[cat];
-    const items = getCatalogByCategory(cat);
+  for (const item of items) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.dataset.vehicleId = item.id;
+    chip.className = 'sr-car-chip' + (item.id === selected ? ' is-selected' : '');
+    chip.innerHTML = `
+      <span class="sr-chip-name">${item.nameAr}</span>
+      <span class="sr-chip-meta"><span>${item.era}</span><span>${item.physics.maxSpeedKmh} كم/س</span></span>
+    `;
+    chip.addEventListener('click', () => {
+      audio.unlock();
+      const cfg = showroom.selectVehicle(item.id);
+      audio.setVehicleAudio(item.engineBank, item.hornType, item.audioSignature, item.soundProfile);
+      syncShowroomCustomizationUI(item.id, cfg);
+      renderShowroomStrip();
+    });
+    garageBody.appendChild(chip);
+  }
+}
 
-    const section = document.createElement('section');
-    const heading = document.createElement('h3');
-    heading.className = 'garage-section-title';
-    heading.textContent = `${meta.icon} ${meta.title} (${items.length})`;
-    section.appendChild(heading);
+function openShowroomGarage(kind?: VehicleKind): void {
+  const target = kind && kind in VEHICLE_MAP ? kind : player.vehicle.kind;
+  const cfg = showroom.open(target);
+  hudLayerEl.classList.add('hidden');
+  showroomOverlay.classList.remove('hidden');
+  syncShowroomCustomizationUI(target, cfg);
+  renderShowroomStrip();
+}
 
-    const grid = document.createElement('div');
-    grid.className = 'garage-grid';
-
-    for (const item of items) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.dataset.vehicleId = item.id;
-      card.className = 'car-card' + (item.id === currentKind ? ' is-selected' : '');
-      const hexStr = '#' + item.defaultPaint.toString(16).padStart(6, '0');
-      const eraClass = item.era === 'قديم' ? 'era-old' : item.era === 'متوسط' ? 'era-mid' : 'era-new';
-      const p = item.physics;
-      const spdPct = Math.min(100, Math.round((p.maxSpeedKmh / 200) * 100));
-
-      card.innerHTML = `
-        <div class="car-card-top">
-          <span class="car-title">${item.nameAr}</span>
-          <span class="car-swatch" style="background:${hexStr}"></span>
-        </div>
-        <div class="car-badges">
-          <span class="era-badge ${eraClass}">${item.era}</span>
-          <span class="era-badge engine-badge">🔧 ${item.engineLabelAr}</span>
-        </div>
-        <div class="car-sub">${item.subtitleAr}</div>
-        <div class="car-stats">
-          <div class="car-stat-row"><span>السرعة</span><div class="stat-bar"><div class="stat-bar-fill stat-speed" style="width:${spdPct}%"></div></div><span class="stat-val">${p.maxSpeedKmh}</span></div>
-          <div class="car-stat-row"><span>التسارع</span><div class="stat-bar"><div class="stat-bar-fill stat-accel" style="width:${p.accelRating}%"></div></div><span class="stat-val">${p.accelRating}</span></div>
-          <div class="car-stat-row"><span>الثبات</span><div class="stat-bar"><div class="stat-bar-fill stat-stab" style="width:${p.stabilityRating}%"></div></div><span class="stat-val">${p.stabilityRating}</span></div>
-          <div class="car-stat-row"><span>الفرامل</span><div class="stat-bar"><div class="stat-bar-fill stat-brake" style="width:${p.brakeRating}%"></div></div><span class="stat-val">${p.brakeRating}</span></div>
-          <div class="car-stat-row"><span>العزم</span><div class="stat-bar"><div class="stat-bar-fill stat-torque" style="width:${p.torqueRating}%"></div></div><span class="stat-val">${p.torqueRating}</span></div>
-          <div class="car-stat-row"><span>التفحيط</span><div class="stat-bar"><div class="stat-bar-fill stat-drift" style="width:${p.driftRating}%"></div></div><span class="stat-val">${p.driftRating}</span></div>
-        </div>
-      `;
-      card.addEventListener('click', () => {
-        audio.unlock();
-        selectPlayerVehicle(item.id);
-        garageModal.classList.add('hidden');
-      });
-      grid.appendChild(card);
-    }
-    section.appendChild(grid);
-    garageBody.appendChild(section);
+function closeShowroomGarage(applySelection: boolean): void {
+  const chosenKind = showroom.getKind();
+  showroom.close();
+  showroomOverlay.classList.add('hidden');
+  hudLayerEl.classList.remove('hidden');
+  if (applySelection) {
+    selectPlayerVehicle(chosenKind);
+  } else {
+    player.applySavedCustomization();
+    syncCockpitHoodColor();
+    const s = player.vehicle.spec;
+    audio.setVehicleAudio(s.engineBank, s.hornType, s.audioSignature, s.soundProfile);
   }
 }
 
 btnGarage.addEventListener('click', () => {
   audio.unlock();
-  renderGarageList();
-  garageModal.classList.remove('hidden');
+  openShowroomGarage();
 });
-document.getElementById('garage-close')!.addEventListener('click', () => garageModal.classList.add('hidden'));
+document.getElementById('garage-close')!.addEventListener('click', () => closeShowroomGarage(false));
+srBtnDrive.addEventListener('click', () => {
+  audio.unlock();
+  closeShowroomGarage(true);
+});
+
 for (const tab of garageTabBtns) {
   tab.addEventListener('click', () => {
-    const val = tab.dataset.cat || 'all';
-    activeGarageCat = val === 'all' ? 'all' : (Number(val) as VehicleCategory);
+    const val = tab.dataset.cat || 'sketchfab';
+    activeGarageCat = val === 'sketchfab' ? 'sketchfab' : val === 'all' ? 'all' : (Number(val) as VehicleCategory);
     for (const t of garageTabBtns) t.classList.toggle('is-active', t === tab);
-    renderGarageList();
+    renderShowroomStrip();
   });
 }
+
+for (const b of srFinishBtns) {
+  b.addEventListener('click', () => {
+    const next = showroom.updateConfig({ paintFinish: (b.dataset.finish || 'gloss') as PaintFinish });
+    syncShowroomCustomizationUI(showroom.getKind(), next);
+  });
+}
+for (const b of srTintBtns) {
+  b.addEventListener('click', () => {
+    const next = showroom.updateConfig({ glassTint: (b.dataset.tint || 'medium') as GlassTint });
+    syncShowroomCustomizationUI(showroom.getKind(), next);
+  });
+}
+for (const b of srRimBtns) {
+  b.addEventListener('click', () => {
+    const next = showroom.updateConfig({ rimColor: (b.dataset.rim || 'silver') as RimColorId });
+    syncShowroomCustomizationUI(showroom.getKind(), next);
+  });
+}
+srHeightSlider.addEventListener('input', () => {
+  const cm = Number(srHeightSlider.value);
+  const next = showroom.updateConfig({ rideHeightCm: cm });
+  srHeightVal.textContent = `${next.rideHeightCm > 0 ? '+' : ''}${next.rideHeightCm} سم`;
+});
+for (const b of srAccBtns) {
+  b.addEventListener('click', () => {
+    const key = b.dataset.acc as keyof VehicleCustomConfig;
+    const cur = showroom.getConfig();
+    const next = showroom.updateConfig({ [key]: !cur[key] } as Partial<VehicleCustomConfig>);
+    syncShowroomCustomizationUI(showroom.getKind(), next);
+  });
+}
+srHlTypeBtn.addEventListener('click', () => {
+  const cur = showroom.getConfig();
+  const next = showroom.updateConfig({
+    headlightType: cur.headlightType === 'led6000' ? 'halogen3200' : 'led6000',
+  });
+  syncShowroomCustomizationUI(showroom.getKind(), next);
+});
+srPlateInput.addEventListener('input', () => {
+  showroom.updateConfig({ plateNumber: srPlateInput.value });
+});
+srBtnRev.addEventListener('click', () => {
+  audio.unlock();
+  showroom.triggerRevPreview();
+  audio.updateEngine(0.86, 1.0, 55, 'D2');
+  setTimeout(() => audio.updateEngine(0.14, 0.0, 0, 'D1'), 850);
+});
+srBtnHorn.addEventListener('pointerdown', () => {
+  audio.unlock();
+  audio.setHorn(true);
+});
+const stopShowroomHorn = () => audio.setHorn(false);
+srBtnHorn.addEventListener('pointerup', stopShowroomHorn);
+srBtnHorn.addEventListener('pointerleave', stopShowroomHorn);
+srBtnLights.addEventListener('click', () => {
+  const on = showroom.toggleHeadlights();
+  srBtnLights.classList.toggle('is-on', on);
+});
 
 // =========================================================================
 // QUICK REGION TELEPORT MODAL (📍 الخريطة — 9 REAL OSM+DEM STATIONS!)
@@ -432,9 +581,10 @@ const syncBeamButton = () => {
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
   player.setRainMode(id === 'rain');
+  cockpit.setLightingMode(id === 'night', id === 'sunset');
   audio.setWeather(id);
-  scene.environmentIntensity = id === 'night' ? 0.20 : id === 'rain' ? 0.56 : id === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = id === 'night' ? 1.02 : id === 'rain' ? 1.04 : 1.04;
+  scene.environmentIntensity = id === 'night' ? 0.22 : id === 'rain' ? 0.56 : id === 'morning' ? 0.64 : 0.52;
+  renderer.toneMappingExposure = id === 'night' ? 1.15 : id === 'rain' ? 1.12 : 1.15;
   syncBeamButton();
 };
 setWeatherState('sunset');
@@ -647,8 +797,9 @@ const doCycleWeather = () => {
   player.setRainMode(weather.current === 'rain');
   audio.setWeather(weather.current);
   scene.environmentIntensity =
-    weather.current === 'night' ? 0.20 : weather.current === 'rain' ? 0.56 : weather.current === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = weather.current === 'night' ? 1.02 : weather.current === 'rain' ? 1.04 : 1.04;
+    weather.current === 'night' ? 0.22 : weather.current === 'rain' ? 0.58 : weather.current === 'morning' ? 0.65 : 0.54;
+  renderer.toneMappingExposure = weather.current === 'night' ? 1.15 : weather.current === 'rain' ? 1.12 : 1.14;
+  cockpit.setLightingMode(weather.current === 'night', weather.current === 'sunset');
   syncBeamButton();
 };
 const doToggleBeam = () => {
@@ -709,6 +860,8 @@ window.addEventListener('resize', () => {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  showroom.setAspect(w / h);
+  cockpit.setAspect(w / h);
   renderer.setSize(w, h, false);
 });
 
@@ -979,12 +1132,21 @@ declare global {
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
       getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
       unlockAudio: () => void;
+      openShowroom: (kind?: VehicleKind) => void;
+      closeShowroom: (apply?: boolean) => void;
+      setShowroomCustomization: (patch: Partial<VehicleCustomConfig>) => VehicleCustomConfig;
+      setShowroomOrbit: (yaw: number, pitch: number, dist: number) => void;
+      preloadSketchfabVehicles: () => Promise<number>;
+      stageTwoSketchfabOnRoad: () => Promise<boolean>;
+      getShowroomState: () => { active: boolean; kind: VehicleKind; config: VehicleCustomConfig };
+      setRenderPaused: (paused: boolean) => void;
     };
   }
 }
 
 let fpsEstimate = 60;
 let hudAccum = 0;
+let renderPaused = false;
 
 window.__QIMMA__ = {
   getTelemetry: () => {
@@ -1020,6 +1182,7 @@ window.__QIMMA__ = {
       spotLightIntensity: v.spotLight?.intensity ?? 0,
       spotLightDistance: v.spotLight?.distance ?? 0,
       volumetricOpacity: v.volumetricMat?.opacity ?? 0,
+      toneMapping: renderer.toneMapping === THREE.AgXToneMapping ? 'AgX' : 'ACES',
       toneMappingExposure: Number(renderer.toneMappingExposure.toFixed(2)),
       damagePct: Number(player.damagePct.toFixed(1)),
       fuelPct: Number(player.fuelPct.toFixed(1)),
@@ -1035,6 +1198,8 @@ window.__QIMMA__ = {
       roadS: Math.round(player.lastProjection.sample.s),
       weather: weather.current,
       camera: player.cameraMode,
+      cockpitActive: player.cameraMode === 'cockpit',
+      showroomActive: showroom.active,
       playerVehicle: v.kind,
       playerVehicleNameAr: v.spec.nameAr,
       playerEngineBank: v.spec.engineBank,
@@ -1068,6 +1233,7 @@ window.__QIMMA__ = {
       isOffroad: player.isOffroad,
       offroadDepthM: Number(player.offroadDepthM.toFixed(2)),
       maxOffroadDepthM: Number(player.maxOffroadDepthM.toFixed(2)),
+      maxAsphaltBounceCm: Number(player.maxAsphaltBounceCm.toFixed(3)),
       qualityPreset: currentQuality,
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
@@ -1086,6 +1252,7 @@ window.__QIMMA__ = {
       zoneClass: player.lastProjection.sample.zoneClass,
       nearbyStreetlampCount: world.getNearbyLampCount(player.pos.x, player.pos.z, 90),
       loadedVehicleModels: getLoadedVehicleModels(),
+      sketchfabVehiclesCount: SKETCHFAB_VEHICLES.length,
       audioTracksLoaded: audio.getLoadedTracks(),
       activeChunks: st.activeChunks,
       disposedChunks: st.disposedCount,
@@ -1138,11 +1305,34 @@ window.__QIMMA__ = {
     const count = Math.max(1, Math.min(300, Math.round(frames)));
     for (let i = 0; i < count; i++) {
       player.update(dt, ctrl);
+      player.updateCamera(camera, dt);
       traffic.update(dt, player);
     }
-    player.updateCamera(camera, dt);
+    weather.update(player.pos, dt);
     world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, 0.25, weather.lampLightEnergy);
+    speedValEl.textContent = String(Math.round(player.getSpeedKmh()));
+    gearBadgeEl.textContent = player.getGearLabel();
+    rpmFillEl.style.width = `${Math.round(player.getRpmNorm() * 100)}%`;
+    zoneNameEl.textContent = corridor.getZoneLabelAr(player.lastProjection.sample.zone);
+    metaElevEl.textContent = `${Math.round(corridor.originElevM + player.pos.y)} م`;
+    drawMinimap();
     renderer.render(scene, camera);
+    if (player.cameraMode === 'cockpit') {
+      cockpit.update(dt, {
+        speedKmh: player.getSpeedKmh(),
+        rpmNorm: player.getRpmNorm(),
+        gear: player.getGearLabel(),
+        fuelPct: player.fuelPct,
+        damagePct: player.damagePct,
+        steerAngle: player.steerAngle,
+        headlightsOn: weather.current === 'night' || weather.current === 'rain' || weather.current === 'sunset',
+        highBeam: player.highBeam,
+        isDrifting: player.isDrifting,
+        specialActive: player.specialActive,
+        vehicleNameAr: player.vehicle.spec.nameAr,
+      });
+      cockpit.render(renderer);
+    }
   },
   triggerTestImpact: (impactKmh: number) => {
     const fx = -Math.sin(player.yaw);
@@ -1259,6 +1449,60 @@ window.__QIMMA__ = {
   },
   getAudioAudit: () => audio.getAudioAudit(),
   unlockAudio: () => audio.unlock(),
+  openShowroom: (kind?: VehicleKind) => {
+    openShowroomGarage(kind ?? player.vehicle.kind);
+    showroom.updateAndRender(0.016, renderer);
+  },
+  closeShowroom: (apply = false) => closeShowroomGarage(apply),
+  setShowroomCustomization: (patch: Partial<VehicleCustomConfig>) => {
+    const cfg = showroom.updateConfig(patch);
+    syncShowroomCustomizationUI(showroom.getKind(), cfg);
+    showroom.updateAndRender(0.016, renderer);
+    return cfg;
+  },
+  setShowroomOrbit: (yaw: number, pitch: number, dist: number) => {
+    showroom.setOrbitAngles(yaw, pitch, dist);
+    showroom.updateAndRender(0.016, renderer);
+  },
+  preloadSketchfabVehicles: async () => {
+    await preloadSketchfabVehicles();
+    return SKETCHFAB_VEHICLES.length;
+  },
+  stageTwoSketchfabOnRoad: async () => {
+    await preloadSketchfabVehicles();
+    selectPlayerVehicle('santafe_new'); // 2021 Toyota Fortuner (Sketchfab GLB)
+    await new Promise((r) => setTimeout(r, 300));
+    player.resetToIndex(42); // Wide dead-straight sunlit Yemeni boulevard in Ibb
+    player.speed = 0;
+    // Place a second crisp Sketchfab car (2020 Toyota Corolla) right ahead in the left lane!
+    const oldDemo = scene.getObjectByName('ShowcaseSecondSketchfabCar');
+    if (oldDemo) scene.remove(oldDemo);
+    const buddy = createVehicleInstance('corolla_new', null, false, true);
+    buddy.root.name = 'ShowcaseSecondSketchfabCar';
+    const aheadIdx = Math.min(corridor.points.length - 4, Math.floor(player.roadIndex) + 1);
+    const pAhead = corridor.points[aheadIdx];
+    const tAhead = corridor.tangents[aheadIdx];
+    const rAhead = corridor.rights[aheadIdx];
+    const roadYaw = Math.atan2(-tAhead.x, -tAhead.z);
+    const lat = -2.3;
+    buddy.root.position.set(pAhead.x + rAhead.x * lat, pAhead.y + 0.015, pAhead.z + rAhead.z * lat);
+    buddy.root.rotation.set(0, roadYaw, 0);
+    scene.add(buddy.root);
+    await new Promise((r) => setTimeout(r, 350));
+    weather.update(player.pos, 0.05);
+    player.updateCamera(camera, 0.05);
+    world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, 0.25, weather.lampLightEnergy);
+    renderer.render(scene, camera);
+    return true;
+  },
+  getShowroomState: () => ({
+    active: showroom.active,
+    kind: showroom.getKind(),
+    config: showroom.getConfig(),
+  }),
+  setRenderPaused: (paused: boolean) => {
+    renderPaused = paused;
+  },
 };
 
 // Main Smooth Animation Loop
@@ -1266,9 +1510,15 @@ let lastTime = performance.now();
 let lastLineupRender = 0;
 function animate(now: number): void {
   requestAnimationFrame(animate);
+  if (renderPaused) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
   fpsEstimate = fpsEstimate * 0.92 + (1 / dt) * 0.08;
+
+  if (showroom.active) {
+    showroom.updateAndRender(dt, renderer);
+    return;
+  }
 
   if (lineupActive) {
     if (lineupDirty || now - lastLineupRender > 350) {
@@ -1348,6 +1598,24 @@ function animate(now: number): void {
   }
 
   renderer.render(scene, camera);
+
+  // Pass 2: Zero-Glitch Dedicated Cockpit Render Pass (clearDepth + near=0.02..far=3.0)
+  if (player.cameraMode === 'cockpit') {
+    cockpit.update(dt, {
+      speedKmh: player.getSpeedKmh(),
+      rpmNorm: player.getRpmNorm(),
+      gear: player.getGearLabel(),
+      fuelPct: player.fuelPct,
+      damagePct: player.damagePct,
+      steerAngle: player.steerAngle,
+      headlightsOn: weather.current === 'night' || weather.current === 'rain' || weather.current === 'sunset',
+      highBeam: player.highBeam,
+      isDrifting: player.isDrifting,
+      specialActive: player.specialActive,
+      vehicleNameAr: player.vehicle.spec.nameAr,
+    });
+    cockpit.render(renderer);
+  }
 }
 
 requestAnimationFrame(animate);

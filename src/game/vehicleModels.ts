@@ -43,11 +43,14 @@ export interface BuiltVehicle {
   strobeLight?: THREE.PointLight;
   glbLoaded: boolean;
   isRealGlb?: boolean;
+  isSketchfabGlb?: boolean;
   realGlbFile?: string;
   isCustomGlb?: boolean;
+  rideHeightOffsetM?: number;
   brokenHeadlightSide: -1 | 0 | 1;
   totalVertices: number;
   partCount: number;
+  onModelMounted?: () => void;
   setWheelTransform: (spinRad: number, steerRad: number) => void;
   applyVisualDamage: (frontDmg: number, rearDmg: number, sideDmg: number, brokenSide: -1 | 0 | 1) => void;
 }
@@ -88,52 +91,80 @@ const realGlbRawCache = new Map<string, Promise<THREE.Group | null>>();
 let manifestLoadedPromise: Promise<void> | null = null;
 
 // ============================================================================
-// REAL COMMUNITY CC0 3D VEHICLE GLB MAPPING (Mint.gg CC0 — Meshopt <= 14K tris)
-// Maps flagship Yemeni vehicles & their close siblings to real sculpted 3D GLBs!
+// REAL 3D VEHICLE GLB MAPPING (13 Headless-Blender Sketchfab Models + CC0 Base)
 // ============================================================================
-export const FLAGSHIP_REAL_VEHICLES: VehicleKind[] = [
-  'shas_new',
-  'hilux_new',
-  'lc_300_new',
-  'corolla_new',
-  'camry_old',
-  'hiace_2012',
-  'dabab_suzuki',
-  'water_tanker_big',
-  'corolla_95_taxi',
-  'lc_80_old',
+export const SKETCHFAB_VEHICLES: VehicleKind[] = [
+  'hilux_new',       // 2026 Toyota Hilux
+  'shas_double',     // Mitsubishi L200 Double Cab
+  'vitara_old',      // 2020 Toyota RAV4 TRD
+  'santafe_new',     // Toyota Fortuner 2021
+  'lc_80_old',       // 2020 Mercedes-Benz G-Class AMG G63
+  'dump_truck',      // 2009 Mercedes-Benz Zetros 1833 4x4
+  'corolla_new',     // Toyota Corolla 2020
+  'corolla_2008',    // Toyota Corolla E170 2017
+  'camry_old',       // 2022 Toyota Camry XV70 Hybrid
+  'sunny_old',       // Toyota Camry V80
+  'elantra_new',     // Hyundai Elantra N (2026)
+  'echo_yaris',      // Hyundai i10 Aura
+  'accent_old',      // Mercedes-Benz Maybach 2022
 ];
 
-const REAL_GLB_CONFIG: Partial<Record<VehicleKind, { file: string; yaw: number }>> = {
-  shas_new: { file: 'shas.glb', yaw: Math.PI },
-  shas_2000: { file: 'shas.glb', yaw: Math.PI },
-  shas_old: { file: 'shas.glb', yaw: Math.PI },
-  hilux_new: { file: 'hilux.glb', yaw: Math.PI },
-  hilux_2010: { file: 'hilux.glb', yaw: Math.PI },
-  hilux_old: { file: 'hilux.glb', yaw: Math.PI },
-  shas_double: { file: 'hilux.glb', yaw: Math.PI },
-  lc_300_new: { file: 'landcruiser.glb', yaw: Math.PI },
-  santafe_new: { file: 'landcruiser.glb', yaw: Math.PI },
-  lc_80_old: { file: 'lc80.glb', yaw: Math.PI },
-  lc70_short: { file: 'lc80.glb', yaw: Math.PI },
-  vitara_old: { file: 'lc80.glb', yaw: Math.PI },
-  corolla_new: { file: 'corolla.glb', yaw: Math.PI },
-  corolla_2008: { file: 'corolla.glb', yaw: Math.PI },
-  elantra_new: { file: 'corolla.glb', yaw: Math.PI },
-  echo_yaris: { file: 'corolla.glb', yaw: Math.PI },
-  accent_old: { file: 'corolla.glb', yaw: Math.PI },
-  sunny_old: { file: 'corolla.glb', yaw: Math.PI },
-  corolla_95_taxi: { file: 'taxi.glb', yaw: Math.PI },
-  camry_old: { file: 'camry.glb', yaw: Math.PI },
-  hiace_2012: { file: 'hiace.glb', yaw: Math.PI },
-  hiace_old: { file: 'hiace.glb', yaw: Math.PI },
-  voxy_bus: { file: 'hiace.glb', yaw: Math.PI },
-  h1_starex: { file: 'hiace.glb', yaw: Math.PI },
-  dabab_suzuki: { file: 'dabab.glb', yaw: Math.PI },
-  dabab_damas: { file: 'dabab.glb', yaw: Math.PI },
-  dabab_changan: { file: 'dabab.glb', yaw: Math.PI },
-  water_tanker_big: { file: 'water_tanker.glb', yaw: Math.PI },
-  water_tanker_small: { file: 'water_tanker.glb', yaw: Math.PI },
+export const FLAGSHIP_REAL_VEHICLES: VehicleKind[] = [
+  'hilux_new',
+  'shas_double',
+  'santafe_new',
+  'vitara_old',
+  'lc_80_old',
+  'corolla_new',
+  'camry_old',
+  'elantra_new',
+  'dump_truck',
+  'accent_old',
+];
+
+interface RealGlbSpec {
+  path: string;     // Relative to ./models/
+  lodPath?: string; // Lightweight Traffic LOD (<= 18K tris)
+  yaw: number;
+  isSketchfab?: boolean;
+}
+
+const REAL_GLB_CONFIG: Partial<Record<VehicleKind, RealGlbSpec>> = {
+  // === 13 PROCESSED SKETCHFAB REAL MODELS (Headless Blender 4.0 + Meshopt/WebP, forward = -Z -> yaw 0) ===
+  hilux_new:    { path: 'sketchfab/hilux_2026.glb',    lodPath: 'sketchfab/hilux_2026_lod.glb',    yaw: 0, isSketchfab: true },
+  shas_double:  { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
+  hilux_2010:   { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
+  hilux_old:    { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
+  vitara_old:   { path: 'sketchfab/rav4_trd.glb',      lodPath: 'sketchfab/rav4_trd_lod.glb',      yaw: 0, isSketchfab: true },
+  santafe_new:  { path: 'sketchfab/fortuner_2021.glb', lodPath: 'sketchfab/fortuner_2021_lod.glb', yaw: 0, isSketchfab: true },
+  police_traffic: { path: 'sketchfab/fortuner_2021.glb', lodPath: 'sketchfab/fortuner_2021_lod.glb', yaw: 0, isSketchfab: true },
+  lc_80_old:    { path: 'sketchfab/g63_amg.glb',       lodPath: 'sketchfab/g63_amg_lod.glb',       yaw: 0, isSketchfab: true },
+  lc70_short:   { path: 'sketchfab/g63_amg.glb',       lodPath: 'sketchfab/g63_amg_lod.glb',       yaw: 0, isSketchfab: true },
+  dump_truck:   { path: 'sketchfab/zetros_4x4.glb',    lodPath: 'sketchfab/zetros_4x4_lod.glb',    yaw: Math.PI, isSketchfab: true },
+  dyna_cargo:   { path: 'sketchfab/zetros_4x4.glb',    lodPath: 'sketchfab/zetros_4x4_lod.glb',    yaw: Math.PI, isSketchfab: true },
+  corolla_new:  { path: 'sketchfab/corolla_2020.glb',  lodPath: 'sketchfab/corolla_2020_lod.glb',  yaw: 0, isSketchfab: true },
+  corolla_2008: { path: 'sketchfab/corolla_2017.glb',  lodPath: 'sketchfab/corolla_2017_lod.glb',  yaw: 0, isSketchfab: true },
+  corolla_95_taxi: { path: 'sketchfab/corolla_2017.glb', lodPath: 'sketchfab/corolla_2017_lod.glb', yaw: 0, isSketchfab: true },
+  camry_old:    { path: 'sketchfab/camry_xv70.glb',    lodPath: 'sketchfab/camry_xv70_lod.glb',    yaw: 0, isSketchfab: true },
+  sunny_old:    { path: 'sketchfab/camry_v80.glb',     lodPath: 'sketchfab/camry_v80_lod.glb',     yaw: 0, isSketchfab: true },
+  elantra_new:  { path: 'sketchfab/elantra_2026.glb',  lodPath: 'sketchfab/elantra_2026_lod.glb',  yaw: Math.PI, isSketchfab: true },
+  echo_yaris:   { path: 'sketchfab/i10_aura.glb',      lodPath: 'sketchfab/i10_aura_lod.glb',      yaw: 0, isSketchfab: true },
+  accent_old:   { path: 'sketchfab/maybach_2022.glb',  lodPath: 'sketchfab/maybach_2022_lod.glb',  yaw: Math.PI, isSketchfab: true },
+
+  // === YEMENI SPECIALTY CC0 MODELS (Shas 79, LC300, HiAce Farza, Dabab, Water Tanker) ===
+  shas_new:           { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
+  shas_2000:          { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
+  shas_old:           { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
+  lc_300_new:         { path: 'real_vehicles/landcruiser.glb',  yaw: Math.PI },
+  hiace_2012:         { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
+  hiace_old:          { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
+  voxy_bus:           { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
+  h1_starex:          { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
+  dabab_suzuki:       { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
+  dabab_damas:        { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
+  dabab_changan:      { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
+  water_tanker_big:   { path: 'real_vehicles/water_tanker.glb', yaw: Math.PI },
+  water_tanker_small: { path: 'real_vehicles/water_tanker.glb', yaw: Math.PI },
 };
 
 // Shared reusable PBR materials (low shader compilation & GPU state churn!)
@@ -318,11 +349,11 @@ function loadCustomGlbTemplate(kind: VehicleKind): Promise<THREE.Group | null> {
   return p;
 }
 
-function loadRealGlbRaw(file: string): Promise<THREE.Group | null> {
-  const existing = realGlbRawCache.get(file);
+function loadRealGlbRaw(relPath: string): Promise<THREE.Group | null> {
+  const existing = realGlbRawCache.get(relPath);
   if (existing) return existing;
   const p = gltfLoader
-    .loadAsync(`./models/real_vehicles/${file}`)
+    .loadAsync(`./models/${relPath}`)
     .then((gltf) => {
       const raw = gltf.scene;
       let hasSkin = false;
@@ -333,9 +364,14 @@ function loadRealGlbRaw(file: string): Promise<THREE.Group | null> {
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const m of mats) {
             if (m instanceof THREE.MeshStandardMaterial) {
-              m.envMapIntensity = 1.45;
-              m.roughness = Math.min(0.62, Math.max(0.22, m.roughness));
-              m.metalness = Math.min(0.55, Math.max(0.18, m.metalness));
+              const mn = (m.name || '').toLowerCase();
+              m.envMapIntensity = mn.startsWith('glass') ? 2.1 : 1.35;
+              if (mn.startsWith('body_paint')) {
+                // Anti-glare hood roughness >= 0.48 prevents night LED blowout under AgX!
+                m.roughness = Math.max(0.48, Math.min(0.75, m.roughness));
+              } else if (!mn.startsWith('glass') && !mn.startsWith('rim_mat')) {
+                m.roughness = Math.min(0.88, Math.max(0.28, m.roughness));
+              }
               m.needsUpdate = true;
             }
           }
@@ -345,11 +381,16 @@ function loadRealGlbRaw(file: string): Promise<THREE.Group | null> {
       return raw;
     })
     .catch(() => null);
-  realGlbRawCache.set(file, p);
+  realGlbRawCache.set(relPath, p);
   return p;
 }
 
-function buildFittedRealGlb(rawTemplate: THREE.Group, spec: VehicleCatalogEntry, yaw: number): THREE.Group {
+function buildFittedRealGlb(
+  rawTemplate: THREE.Group,
+  spec: VehicleCatalogEntry,
+  yaw: number,
+  isSketchfab = false
+): THREE.Group {
   const clone = rawTemplate.clone(true);
   clone.rotation.set(0, yaw, 0);
   clone.updateMatrixWorld(true);
@@ -359,41 +400,63 @@ function buildFittedRealGlb(rawTemplate: THREE.Group, spec: VehicleCatalogEntry,
   box.getSize(size);
   box.getCenter(center);
 
-  // Fit cleanly to spec length while preserving natural proportions and enforcing strict BoundingBox safety!
-  const sx = spec.width / Math.max(0.1, size.x);
-  const sy = spec.height / Math.max(0.1, size.y);
-  const sz = spec.length / Math.max(0.1, size.z);
-  const uniScale = Math.min(sz, Math.min(sx * 1.16, sy * 1.24));
-  // Slight gentle proportion blend so each car fits its exact parking/road footprint cleanly
-  const fx = THREE.MathUtils.lerp(uniScale, sx, 0.55);
-  const fy = THREE.MathUtils.lerp(uniScale, sy, 0.55);
-  const fz = THREE.MathUtils.lerp(uniScale, sz, 0.85);
-
   const container = new THREE.Group();
   container.name = `RealGlbFitted_${spec.id}`;
-  clone.scale.set(fx, fy, fz);
-  clone.position.set(-center.x * fx, -box.min.y * fy, -center.z * fz);
+
+  if (isSketchfab) {
+    // Sketchfab models are already scaled to real-world meters in Blender!
+    // Use PURE UNIFORM scale so spinning Wheel_FL/FR/RL/RR remain 100% circular!
+    const uni = THREE.MathUtils.clamp(spec.length / Math.max(0.2, size.z), 0.72, 1.28);
+    clone.scale.setScalar(uni);
+    clone.position.set(-center.x * uni, -box.min.y * uni, -center.z * uni);
+  } else {
+    const sx = spec.width / Math.max(0.1, size.x);
+    const sy = spec.height / Math.max(0.1, size.y);
+    const sz = spec.length / Math.max(0.1, size.z);
+    const uniScale = Math.min(sz, Math.min(sx * 1.16, sy * 1.24));
+    const fx = THREE.MathUtils.lerp(uniScale, sx, 0.55);
+    const fy = THREE.MathUtils.lerp(uniScale, sy, 0.55);
+    const fz = THREE.MathUtils.lerp(uniScale, sz, 0.85);
+    clone.scale.set(fx, fy, fz);
+    clone.position.set(-center.x * fx, -box.min.y * fy, -center.z * fz);
+  }
   clone.updateMatrixWorld(true);
   container.add(clone);
   return container;
 }
 
 export function getRealGlbFileForKind(kind: VehicleKind): string | null {
-  return REAL_GLB_CONFIG[kind]?.file ?? null;
+  return REAL_GLB_CONFIG[kind]?.path ?? null;
 }
 
 export function preloadAllRealVehicles(): Promise<void> {
-  const uniqueFiles = Array.from(new Set(Object.values(REAL_GLB_CONFIG).map((c) => c!.file)));
-  return Promise.all(uniqueFiles.map((f) => loadRealGlbRaw(f))).then(() => undefined);
+  const uniquePaths = Array.from(new Set(Object.values(REAL_GLB_CONFIG).map((c) => c!.path)));
+  return Promise.all(uniquePaths.map((f) => loadRealGlbRaw(f))).then(() => undefined);
+}
+
+export function preloadSketchfabVehicles(): Promise<void> {
+  const uniquePaths = Array.from(
+    new Set(
+      SKETCHFAB_VEHICLES.map((k) => REAL_GLB_CONFIG[k]?.path).filter((p): p is string => Boolean(p))
+    )
+  );
+  return Promise.all(uniquePaths.map((f) => loadRealGlbRaw(f))).then(() => undefined);
 }
 
 export function preloadCoreVehicle(): Promise<void> {
   buildProceduralVehicleData(VEHICLE_MAP.shas_new);
-  return Promise.all([initCustomVehiclesManifest(), loadRealGlbRaw('shas.glb')]).then(() => undefined);
+  return Promise.all([
+    initCustomVehiclesManifest(),
+    loadRealGlbRaw('real_vehicles/shas.glb'),
+    loadRealGlbRaw('sketchfab/hilux_2026.glb'),
+  ]).then(() => undefined);
 }
 
 export function preloadTrafficVehicles(): Promise<void> {
-  return preloadAllRealVehicles();
+  const trafficPaths = Array.from(
+    new Set(Object.values(REAL_GLB_CONFIG).map((c) => c!.lodPath || c!.path))
+  );
+  return Promise.all(trafficPaths.map((f) => loadRealGlbRaw(f))).then(() => undefined);
 }
 
 const _instDummy = new THREE.Object3D();
@@ -579,27 +642,27 @@ export function createVehicleInstance(
 
     const cookieTex = getHeadlightCookieTexture();
 
-    // 1. Twin Automotive Projector SpotLights with luminous ECE Cut-Off Light-Cookie!
+    // 1. Twin Automotive Projector SpotLights (+0.40m ahead of front bumper -> ZERO hood burnout!)
     spotLight = new THREE.SpotLight(headlightColorHex, 16, 115, 0.58, 0.44, 0.82);
     spotLight.map = cookieTex;
-    spotLight.position.set(hlX, hlY + 0.06, -halfL + 0.04);
+    spotLight.position.set(hlX, hlY + 0.04, -halfL - 0.40);
     const targetR = new THREE.Object3D();
-    targetR.position.set(hlX * 0.38, -0.65, -halfL - 36);
+    targetR.position.set(hlX * 0.38, -0.35, -halfL - 36);
     bodyGroup.add(targetR);
     spotLight.target = targetR;
     bodyGroup.add(spotLight);
 
     spotLightL = new THREE.SpotLight(headlightColorHex, 16, 115, 0.58, 0.44, 0.82);
     spotLightL.map = cookieTex;
-    spotLightL.position.set(-hlX, hlY + 0.06, -halfL + 0.04);
+    spotLightL.position.set(-hlX, hlY + 0.04, -halfL - 0.40);
     const targetL = new THREE.Object3D();
-    targetL.position.set(-hlX * 0.38, -0.65, -halfL - 36);
+    targetL.position.set(-hlX * 0.38, -0.35, -halfL - 36);
     bodyGroup.add(targetL);
     spotLightL.target = targetL;
     bodyGroup.add(spotLightL);
 
     // 2. Fresnel-Feathered GLSL Dual-Layer Volumetric Air Beams (Merged into 1 Draw Call!)
-    //    Twin distinct snowy-white beams pouring from both hood corners with silky edges!
+    //    Twin distinct beams fading softly at the lens via smoothstep(0.0, 0.08, distT)!
     volumetricGroup = new THREE.Group();
     volumetricGroup.name = 'HeadlightVolumetricAndFlares';
 
@@ -629,7 +692,7 @@ export function createVehicleInstance(
         void main() {
           // vUv.y: 1.0 at headlight lens -> 0.0 at far end of beam
           float distT = 1.0 - vUv.y;
-          float along = smoothstep(0.0, 0.035, distT) * pow(clamp(1.0 - distT, 0.0, 1.0), 1.65);
+          float along = smoothstep(0.0, 0.08, distT) * pow(clamp(1.0 - distT, 0.0, 1.0), 1.65);
           // True Fresnel soft edge feathering: zero hard geometric triangle border!
           float facing = abs(dot(normalize(vNormalView), normalize(vViewDir)));
           float edgeSoft = pow(clamp(facing, 0.0, 1.0), 1.65);
@@ -766,7 +829,14 @@ export function createVehicleInstance(
     }
   }
 
+  const glbWheelNodes: THREE.Object3D[] = [];
+  const glbSteerNodes: THREE.Object3D[] = [];
+
   const setWheelTransform = (spinRad: number, steerRad: number) => {
+    if (glbWheelNodes.length > 0 || glbSteerNodes.length > 0) {
+      for (const sp of glbSteerNodes) sp.rotation.y = steerRad;
+      for (const w of glbWheelNodes) w.rotation.x = -spinRad;
+    }
     if (instancedWheels) {
       const { mesh, mounts } = instancedWheels;
       for (let i = 0; i < mounts.length; i++) {
@@ -850,6 +920,9 @@ export function createVehicleInstance(
     }
   };
 
+  const cfgEntry = REAL_GLB_CONFIG[spec.id];
+  const chosenPath = cfgEntry ? (isTrafficLite && cfgEntry.lodPath ? cfgEntry.lodPath : cfgEntry.path) : undefined;
+
   const built: BuiltVehicle = {
     kind: spec.id,
     spec,
@@ -873,7 +946,8 @@ export function createVehicleInstance(
     strobeLight,
     glbLoaded: true,
     isRealGlb: false,
-    realGlbFile: REAL_GLB_CONFIG[spec.id]?.file,
+    isSketchfabGlb: Boolean(cfgEntry?.isSketchfab),
+    realGlbFile: chosenPath,
     brokenHeadlightSide: 0,
     totalVertices: data.totalVertices,
     partCount: data.partCount,
@@ -881,14 +955,11 @@ export function createVehicleInstance(
     applyVisualDamage,
   };
 
-  // Helper to mount a real GLB cleanly while keeping all Three.js headlights/beams/steering pivots alive!
+  // Helper to mount a real GLB cleanly while binding Blender-separated Wheel_*/Steer_* nodes!
   const mountRealGlbIntoSlot = (fitted: THREE.Group, isCustom: boolean) => {
-    // Hide ALL procedural fallback meshes (body, chrome, glass, plates, & procedural light boxes)
-    // since the real sculpted GLB already includes textured headlights/taillights with zero floating boxes!
     for (const ch of [...modelSlot.children]) {
       ch.visible = false;
     }
-    // Hide procedural wheels since community GLB includes sculpted 3D wheels cleanly grounded at minY=0!
     if (instancedWheels) {
       instancedWheels.mesh.visible = false;
     } else {
@@ -898,9 +969,31 @@ export function createVehicleInstance(
         w.visible = false;
       }
     }
+
+    // Discover Blender-rigged Wheel_FL/FR/RL/RR, Steer_FL/FR & hide optional Acc_* accessories by default
+    glbWheelNodes.length = 0;
+    glbSteerNodes.length = 0;
+    fitted.traverse((obj) => {
+      const nm = obj.name || '';
+      if (nm === 'Wheel_FL' || nm === 'Wheel_FR' || nm === 'Wheel_RL' || nm === 'Wheel_RR') {
+        glbWheelNodes.push(obj);
+      } else if (nm === 'Steer_FL' || nm === 'Steer_FR') {
+        glbSteerNodes.push(obj);
+      } else if (
+        nm === 'Acc_Rollbar' ||
+        nm === 'Acc_RoofRack' ||
+        nm === 'Acc_SpareTire' ||
+        nm === 'Acc_Bullbar' ||
+        nm === 'Acc_TaxiSign'
+      ) {
+        obj.visible = nm === 'Acc_TaxiSign' && spec.id === 'corolla_95_taxi';
+      }
+    });
+
     modelSlot.add(fitted);
     built.isRealGlb = true;
     if (isCustom) built.isCustomGlb = true;
+    built.onModelMounted?.();
   };
 
   // 1. Optional user custom GLB override (highest priority!)
@@ -909,12 +1002,11 @@ export function createVehicleInstance(
       if (!tpl) return;
       mountRealGlbIntoSlot(tpl.clone(true), true);
     });
-  } else if (REAL_GLB_CONFIG[spec.id]) {
-    // 2. Real Community CC0 3D GLB model (Mint.gg CC0 Meshopt <= 14K tris, 1 draw call!)
-    const cfg = REAL_GLB_CONFIG[spec.id]!;
-    loadRealGlbRaw(cfg.file).then((rawTpl) => {
+  } else if (cfgEntry && chosenPath) {
+    // 2. Real Headless-Blender Sketchfab GLB (<= 55K Player / <= 18K Traffic LOD) or CC0 Yemeni Specialty GLB!
+    loadRealGlbRaw(chosenPath).then((rawTpl) => {
       if (!rawTpl || built.isCustomGlb) return;
-      const fitted = buildFittedRealGlb(rawTpl, spec, cfg.yaw);
+      const fitted = buildFittedRealGlb(rawTpl, spec, cfgEntry.yaw, Boolean(cfgEntry.isSketchfab));
       mountRealGlbIntoSlot(fitted, false);
     });
   }

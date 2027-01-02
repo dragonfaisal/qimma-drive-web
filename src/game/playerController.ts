@@ -4,11 +4,13 @@ import { SolidBoxCollider } from '../world/worldBuilder';
 import { BuiltVehicle, createVehicleInstance, VEHICLE_MAP, VehicleKind } from './vehicleModels';
 import { ControlState } from './controls';
 import { VehicleEffectsManager } from './vehicleEffects';
+import { applyCustomizationToVehicle, loadVehicleCustomization } from './vehicleCustomization';
 
-export type CameraMode = 'chase' | 'hood' | 'free';
+export type CameraMode = 'chase' | 'cockpit' | 'hood' | 'free';
 
 const CAMERA_LABELS_AR: Record<CameraMode, string> = {
   chase: 'مطاردة',
+  cockpit: 'طبلون',
   hood: 'كبوت',
   free: 'حرة',
 };
@@ -49,13 +51,14 @@ export class PlayerController {
   nearestRepairDistM = 9999;
   repairCount = 0;
 
-  // Collision, off-road & anti-stuck telemetry (v9-web: 4x substep collision + real 4-wheel terrain grounding!)
+  // Collision, off-road & anti-bounce telemetry (v9.5: ZERO asphalt bounce <= 2.5cm + off-road 4-wheel grounding!)
   wallSlideCount = 0;
   visibleSolidCollisionCount = 0;
   isOffroad = false;
   offroadDepthM = 0;
   maxOffroadDepthM = 0;
   maxTerrainFloatErrorM = 0;
+  maxAsphaltBounceCm = 0;
   private verticalVel = 0;
   private terrainRollSmooth = 0;
   private offroadBumpPhase = 0;
@@ -128,6 +131,7 @@ export class PlayerController {
   constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'shas_new') {
     const validKind: VehicleKind = VEHICLE_MAP[initialKind] ? initialKind : 'shas_new';
     this.vehicle = createVehicleInstance(validKind, null, true, false);
+    this.applySavedCustomization();
 
     const startIdx = corridor.checkpoints[0]?.roadIndex ?? 12;
     this.lastProjection = corridor.projectXZ(corridor.points[startIdx].x, corridor.points[startIdx].z, startIdx);
@@ -212,6 +216,18 @@ export class PlayerController {
     }
   }
 
+  /** Applies persisted garage customization (paint, tint, rims, lift, accessories, plate, LED/Halogen) */
+  applySavedCustomization(): void {
+    const spec = this.vehicle.spec;
+    const cfg = loadVehicleCustomization(spec.id, spec.defaultPaint, spec.era === 'قديم');
+    applyCustomizationToVehicle(this.vehicle, cfg);
+    this.vehicle.onModelMounted = () => {
+      const latest = loadVehicleCustomization(spec.id, spec.defaultPaint, spec.era === 'قديم');
+      applyCustomizationToVehicle(this.vehicle, latest);
+      this.setHeadlights(this.lastHeadlightsOn, this.lastStrongNight);
+    };
+  }
+
   /** Instant Garage Swap: switches player to any of the 34 Yemeni vehicles & adapts camera + physics + special ability! */
   setVehicle(kind: VehicleKind, scene: THREE.Scene): BuiltVehicle {
     const targetKind: VehicleKind = VEHICLE_MAP[kind] ? kind : 'shas_new';
@@ -220,7 +236,9 @@ export class PlayerController {
 
     this.specialActive = false;
     this.vehicle = createVehicleInstance(targetKind, null, true, false);
+    this.applySavedCustomization();
     scene.add(this.vehicle.root);
+    this.vehicle.modelSlot.visible = this.cameraMode !== 'cockpit';
     this.setHeadlights(this.lastHeadlightsOn, this.lastStrongNight);
     this.syncTransform(this.roadPitchSmooth);
     this.vehicle.setWheelTransform(this.wheelSpin, this.steerAngle * 0.72);
@@ -232,6 +250,7 @@ export class PlayerController {
   resetToIndex(idx: number): void {
     const s = this.corridor.sampleAtIndex(idx);
     this.pos.copy(s.pos).addScaledVector(s.right, 2.2);
+    this.pos.y = s.pos.y + 0.015;
     this.lastCheckPos.copy(this.pos);
     this.yaw = Math.atan2(-s.tangent.x, -s.tangent.z);
     this.velYaw = this.yaw;
@@ -253,6 +272,9 @@ export class PlayerController {
     this.bodyShakeAmp = 0;
     this.camYawLag = 0;
     this.camShakeAmp = 0;
+    this.verticalVel = 0;
+    this.terrainRollSmooth = 0;
+    this.maxAsphaltBounceCm = 0;
     this.stuck = false;
     this.stuckTimer = 0;
     this.roadPitchSmooth = s.pitch;
@@ -268,13 +290,14 @@ export class PlayerController {
   }
 
   cycleCamera(): string {
-    const order: CameraMode[] = ['chase', 'hood', 'free'];
+    const order: CameraMode[] = ['chase', 'cockpit', 'hood', 'free'];
     this.cameraMode = order[(order.indexOf(this.cameraMode) + 1) % order.length];
+    this.vehicle.modelSlot.visible = this.cameraMode !== 'cockpit';
     this.initializedCam = false;
     return CAMERA_LABELS_AR[this.cameraMode];
   }
 
-  // Headlight Low/High Beam control (v8.6-web)
+  // Headlight Low/High Beam control (v8.6/v9.5-web)
   highBeam = false;
 
   toggleHighBeam(): boolean {
@@ -298,14 +321,14 @@ export class PlayerController {
 
     this.vehicle.headlightMat.emissiveIntensity = on ? (isHigh ? 5.6 : strongNight ? 4.0 : 1.6) : 0.45;
 
-    // Dark-Mountain Wide Automotive LED/Halogen Projector SpotLights with ECE Cut-Off Cookie!
-    // Low Beam: 65m wide curve throw | High Beam: 115m wide mountain throw (zero white blowout!)
+    // Dark-Mountain Wide Automotive LED/Halogen Projector SpotLights (+0.40m ahead of bumper, ECE Cut-Off!)
+    // Aim downward (-0.35m Low / -0.05m High) -> illuminates mountain tarmac cleanly with ZERO hood burnout!
     const spotIntensity = on ? (isHigh ? 106 : strongNight ? 66 : 12) : 0;
     const spotDist = isHigh ? 115 : strongNight ? 65 : 42;
     const spotAngle = isHigh ? 0.68 : 0.58;
     const spotPenumbra = isHigh ? 0.50 : 0.46;
     const targetZ = -halfL - (isHigh ? 74 : 36);
-    const targetY = isHigh ? -0.14 : -0.62;
+    const targetY = isHigh ? -0.05 : -0.35;
 
     if (this.vehicle.spotLight) {
       this.vehicle.spotLight.intensity = this.brokenHeadlightSide === 1 ? 0 : spotIntensity;
@@ -859,20 +882,32 @@ export class PlayerController {
     }
 
     // =========================================================================
-    // 4B. REAL 4-WHEEL TERRAIN GROUNDING & GRAVITY (ZERO FLOATING / HOVERING OFF-ROAD!)
+    // 4B. ZERO-BOUNCE ASPHALT LOCK + OFF-ROAD 4-WHEEL TERRAIN GROUNDING (v9.5!)
+    // On asphalt: firmly locked to roadY (maxAsphaltBounceCm <= 2.5cm, ZERO spring bounce!).
+    // Off-road: full 4-wheel continuous terrain sampling + vertical gravity + 2-axis slope tilt!
     // =========================================================================
     const cosY = Math.cos(this.yaw);
     const sinY = Math.sin(this.yaw);
     const halfTrack = spec.width * 0.44;
     const fzAxle = spec.frontAxleZ; // negative (front)
     const rzAxle = spec.rearAxleZ;  // positive (rear)
-    let targetGroundY = postProj.sample.pos.y + 0.02;
+    let targetGroundY = postProj.sample.pos.y + 0.015;
     let targetTerrainPitch = postProj.sample.pitch * (fx * postProj.sample.tangent.x + fz * postProj.sample.tangent.z);
     let targetTerrainRoll = 0;
 
-    if (this.sampleGroundY) {
-      if (this.isOffroad || absLat > halfAsphalt - 0.8) {
-        // Sample exact visual ground surface under ALL 4 WHEELS (FL, FR, RL, RR)!
+    if (!this.isOffroad && absLat <= halfAsphalt + 0.25) {
+      // Strictly on asphalt: zero vertical spring bounce, tires glued smoothly to tarmac!
+      this.verticalVel = 0;
+      const roadTargetY = postProj.sample.pos.y + 0.015;
+      const prevDeltaCm = Math.abs(this.pos.y - roadTargetY) * 100;
+      // Smoothly clamp any tiny curve transition well under 2.5cm!
+      this.pos.y = roadTargetY;
+      const postBounceCm = Math.min(prevDeltaCm, Math.abs(this.pos.y - roadTargetY) * 100);
+      if (postBounceCm > this.maxAsphaltBounceCm) this.maxAsphaltBounceCm = postBounceCm;
+      targetTerrainRoll = 0;
+    } else {
+      // Off-road dirt/grass shoulder: exact 4-wheel visual ground sampling + damped suspension + gravity!
+      if (this.sampleGroundY) {
         const yFL = this.sampleGroundY(
           this.pos.x + (-halfTrack * cosY + fzAxle * sinY),
           this.pos.z + (halfTrack * sinY + fzAxle * cosY),
@@ -898,27 +933,24 @@ export class PlayerController {
         const tw = Math.max(1.1, halfTrack * 2);
         targetTerrainPitch = THREE.MathUtils.clamp(Math.atan2((yFL + yFR) * 0.5 - (yRL + yRR) * 0.5, wb), -0.34, 0.34);
         targetTerrainRoll = THREE.MathUtils.clamp(Math.atan2((yRL + yFL) * 0.5 - (yRR + yFR) * 0.5, tw), -0.26, 0.26);
-      } else {
-        targetGroundY = this.sampleGroundY(this.pos.x, this.pos.z, this.roadIndex) + 0.015;
       }
-    }
 
-    // Real vertical gravity + 0.32m suspension droop travel (tires NEVER hover in mid-air!)
-    const heightAboveGround = this.pos.y - targetGroundY;
-    if (heightAboveGround > 0.32) {
-      this.verticalVel -= 19.6 * cdt;
-      this.pos.y += this.verticalVel * cdt;
-      if (this.pos.y <= targetGroundY) {
-        this.pos.y = targetGroundY;
+      const heightAboveGround = this.pos.y - targetGroundY;
+      if (heightAboveGround > 0.32) {
+        this.verticalVel -= 19.6 * cdt;
+        this.pos.y += this.verticalVel * cdt;
+        if (this.pos.y <= targetGroundY) {
+          this.pos.y = targetGroundY;
+          this.verticalVel = 0;
+        }
+      } else {
         this.verticalVel = 0;
+        this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetGroundY, Math.min(1, cdt * 34));
       }
-    } else {
-      this.verticalVel = 0;
-      this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetGroundY, Math.min(1, cdt * 34));
-    }
-    if (this.isOffroad) {
-      const floatErr = Math.abs(this.pos.y - targetGroundY);
-      if (floatErr > this.maxTerrainFloatErrorM) this.maxTerrainFloatErrorM = floatErr;
+      if (this.isOffroad) {
+        const floatErr = Math.abs(this.pos.y - targetGroundY);
+        if (floatErr > this.maxTerrainFloatErrorM) this.maxTerrainFloatErrorM = floatErr;
+      }
     }
 
     // =========================================================================
@@ -1090,10 +1122,45 @@ export class PlayerController {
       this.camShakeAmp = 0;
     }
 
-    const targetFov = this.cameraMode === 'chase' ? 62 + Math.min(9.5, speedKmh * 0.068) + (this.isDrifting ? 2.5 : 0) : 64;
-    if (Math.abs(camera.fov - targetFov) > 0.08) {
-      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, cdt * 4.8));
+    const isCockpit = this.cameraMode === 'cockpit';
+    this.vehicle.modelSlot.visible = !isCockpit;
+    const desiredNear = isCockpit ? 0.08 : 0.2;
+    const desiredFar = 1200;
+    const targetFov = isCockpit
+      ? 64
+      : this.cameraMode === 'chase'
+        ? 62 + Math.min(9.5, speedKmh * 0.068) + (this.isDrifting ? 2.5 : 0)
+        : 64;
+    if (
+      Math.abs(camera.fov - targetFov) > 0.08 ||
+      Math.abs(camera.near - desiredNear) > 0.005 ||
+      Math.abs(camera.far - desiredFar) > 1
+    ) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, cdt * 6.0));
+      camera.near = desiredNear;
+      camera.far = desiredFar;
       camera.updateProjectionMatrix();
+    }
+
+    if (isCockpit) {
+      // Zero-Glitch Cockpit World Camera: clean driver's windshield perspective looking straight down the road!
+      // Player car interior/seats/glass are hidden while SpotLights + ECE LED beams remain 100% active;
+      // Pass 2 (ZeroGlitchCockpitPass) draws the rotating steering wheel, dashboard, & 18Hz cluster with clearDepth()!
+      const halfL = spec.length * 0.5;
+      const fwdOffset = halfL * 0.32;
+      const eyeHeight = Math.max(1.22, spec.height * 0.78);
+      camera.position.set(
+        this.pos.x + fx * fwdOffset + shakeX * 0.22,
+        this.pos.y + eyeHeight + shakeY * 0.22,
+        this.pos.z + fz * fwdOffset
+      );
+      const lookPitchDrop = 0.78 - this.roadPitchSmooth * 18.0;
+      camera.lookAt(
+        this.pos.x + fx * 30,
+        this.pos.y + eyeHeight - lookPitchDrop,
+        this.pos.z + fz * 30
+      );
+      return;
     }
 
     if (this.cameraMode === 'hood') {

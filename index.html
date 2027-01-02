@@ -136,21 +136,94 @@
         </div>
       </div>
 
-      <!-- GARAGE (34 YEMENI VEHICLES) MODAL -->
-      <div id="garage-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-        <div class="modal-card garage-card">
-          <div class="modal-head">
-            <h2>🚗 الجراج (34 سيارة)</h2>
-            <button id="garage-close" class="chip-btn" type="button">✕</button>
+      <!-- FULL-SCREEN 3D INTERACTIVE SHOWROOM GARAGE OVERLAY (v9.5-web) -->
+      <div id="showroom-overlay" class="showroom-overlay hidden" role="dialog" aria-modal="true">
+        <!-- Top Header: Car Title + Live Preview Actions + Drive CTA -->
+        <div class="sr-top">
+          <div class="sr-title-box">
+            <h2 id="sr-car-name" class="sr-car-name">تويوتا هايلوكس 2026</h2>
+            <div id="sr-car-sub" class="sr-car-sub">غمارتين • V6 / ديزل • اسحب لتدوير السيارة 360°</div>
           </div>
+          <div class="sr-top-actions">
+            <button id="sr-btn-rev" class="chip-btn sr-act-btn" type="button">🔥 دعسة</button>
+            <button id="sr-btn-horn" class="chip-btn sr-act-btn" type="button">📣 بوري</button>
+            <button id="sr-btn-lights" class="chip-btn sr-act-btn is-on" type="button">💡 كشافات</button>
+            <button id="sr-btn-drive" class="btn-primary sr-drive-btn" type="button">✅ قيادة السيارة</button>
+            <button id="garage-close" class="chip-btn" type="button" aria-label="إغلاق المعرض">✕</button>
+          </div>
+        </div>
+
+        <!-- Middle Area: Open 3D Turntable Center + Side Customization Panel & Compact 6-Stat Overlay -->
+        <div class="sr-mid">
+          <!-- Right side (RTL): Live Customization Panel -->
+          <aside class="sr-panel sr-custom-panel">
+            <div class="sr-sec">
+              <div class="sr-sec-head">
+                <span>🎨 الطلاء</span>
+                <div class="sr-seg" id="sr-finish-seg">
+                  <button type="button" class="sr-seg-btn is-active" data-finish="gloss">لامع</button>
+                  <button type="button" class="sr-seg-btn" data-finish="matte">مطفي</button>
+                </div>
+              </div>
+              <div id="sr-paint-swatches" class="sr-swatches"></div>
+            </div>
+
+            <div class="sr-sec">
+              <div class="sr-sec-head"><span>🕶️ تظليل الزجاج</span></div>
+              <div class="sr-seg" id="sr-tint-seg">
+                <button type="button" class="sr-seg-btn" data-tint="clear">شفاف</button>
+                <button type="button" class="sr-seg-btn is-active" data-tint="medium">خفيف</button>
+                <button type="button" class="sr-seg-btn" data-tint="dark">مكتّم</button>
+              </div>
+            </div>
+
+            <div class="sr-sec">
+              <div class="sr-sec-head"><span>⚙️ الجنوط والارتفاع</span><span id="sr-height-val" class="sr-val">0 سم</span></div>
+              <div class="sr-seg" id="sr-rim-seg">
+                <button type="button" class="sr-seg-btn is-active" data-rim="silver">فضي</button>
+                <button type="button" class="sr-seg-btn" data-rim="black">أسود</button>
+                <button type="button" class="sr-seg-btn" data-rim="gold">ذهبي</button>
+                <button type="button" class="sr-seg-btn" data-rim="chrome">كروم</button>
+              </div>
+              <input id="sr-height-slider" class="mixer-slider" type="range" min="-6" max="10" step="1" value="0" />
+            </div>
+
+            <div class="sr-sec">
+              <div class="sr-sec-head"><span>🇾🇪 كماليات يمنية وكشافات</span></div>
+              <div class="sr-acc-grid">
+                <button type="button" class="sr-acc-btn" data-acc="accRollbar">حديد حوض</button>
+                <button type="button" class="sr-acc-btn" data-acc="accSpareTire">كفر احتياطي</button>
+                <button type="button" class="sr-acc-btn" data-acc="accRoofRack">سلة سقف</button>
+                <button type="button" class="sr-acc-btn" data-acc="accBullbar">صدام حديد</button>
+                <button type="button" class="sr-acc-btn" data-acc="accTaxiSign">لوحة تاكسي</button>
+                <button type="button" class="sr-acc-btn is-active" id="sr-hl-type-btn">LED 6000K</button>
+              </div>
+            </div>
+
+            <div class="sr-sec">
+              <div class="sr-sec-head"><span>🪪 رقم اللوحة اليمنية</span></div>
+              <input id="sr-plate-input" class="sr-plate-input" type="text" maxlength="16" value="إب 41892" placeholder="مثال: إب 41892" />
+            </div>
+          </aside>
+
+          <!-- Left side (RTL): Compact Transparent 6-Stat Bars -->
+          <aside class="sr-panel sr-stats-panel">
+            <div class="sr-sec-head"><span>📊 المواصفات الـ 6</span><span id="sr-engine-pill" class="sr-val">V6</span></div>
+            <div id="sr-stats-bars" class="car-stats"></div>
+          </aside>
+        </div>
+
+        <!-- Bottom Sleek Car Selector Bar -->
+        <div class="sr-bottom">
           <div id="garage-tabs" class="garage-tabs">
-            <button class="garage-tab is-active" data-cat="all" type="button">الكل (34)</button>
+            <button class="garage-tab is-active" data-cat="sketchfab" type="button">⭐ حزمة Sketchfab (13)</button>
+            <button class="garage-tab" data-cat="all" type="button">الكل (34)</button>
             <button class="garage-tab" data-cat="1" type="button">🛻 الشاصات والجيوب (12)</button>
             <button class="garage-tab" data-cat="2" type="button">🚐 الباصات والدبابات (8)</button>
             <button class="garage-tab" data-cat="3" type="button">🚕 السيدان والتكاسي (8)</button>
             <button class="garage-tab" data-cat="4" type="button">🚛 الشاحنات والخدمة (6)</button>
           </div>
-          <div id="garage-body" class="garage-body"></div>
+          <div id="garage-body" class="sr-car-strip"></div>
         </div>
       </div>
 

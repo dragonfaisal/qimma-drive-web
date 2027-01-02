@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v9';
-const ASSETS_CACHE = 'qimmadrive-assets-v9';
+const SHELL_CACHE = 'qimmadrive-shell-v9.5';
+const ASSETS_CACHE = 'qimmadrive-assets-v9.5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -12,6 +12,7 @@ self.addEventListener('install', (event) => {
           './manifest.webmanifest',
           './icon.svg',
           './data/ibb_badan_dalal_route.json',
+          './models/sketchfab/manifest.json',
           './models/real_vehicles/manifest.json',
           './models/real_vehicles/shas.glb',
           './models/custom_vehicles/manifest.json',
