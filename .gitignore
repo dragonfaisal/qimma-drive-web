@@ -4,3 +4,4 @@ test_shots/
 tmp_raw_cars/
 .DS_Store
 *.log
+tmp_raw_audio/

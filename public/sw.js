@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v9.5.2';
-const ASSETS_CACHE = 'qimmadrive-assets-v9.5.2';
+const SHELL_CACHE = 'qimmadrive-shell-v9.5.3';
+const ASSETS_CACHE = 'qimmadrive-assets-v9.5.3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -16,20 +16,21 @@ self.addEventListener('install', (event) => {
           './draco/draco_decoder.js',
           './data/ibb_badan_dalal_route.json',
           './models/sketchfab/manifest.json',
-          './models/sketchfab/fortuner_2021.glb',
           './models/custom_vehicles/manifest.json',
           './audio/custom/manifest.json',
-          './audio/engines/v6_modern.mp3',
-          './audio/engines/petrol_idle.mp3',
-          './audio/engines/petrol_1950.mp3',
-          './audio/engines/petrol_2900.mp3',
-          './audio/events/horn_car.mp3',
-          './audio/events/crash_light.mp3',
-          './audio/events/crash_medium.mp3',
-          './audio/events/crash_heavy.mp3',
-          './audio/events/crash_glass.mp3',
-          './audio/crash.mp3',
-          './audio/brake.mp3',
+          './audio/v96_manifest.json',
+          './audio/engines/diesel_pickup_idle.m4a',
+          './audio/engines/diesel_pickup_mid.m4a',
+          './audio/engines/diesel_pickup_high.m4a',
+          './audio/events/horn_car.m4a',
+          './audio/events/door_close.m4a',
+          './audio/events/handbrake.m4a',
+          './audio/events/crash_light.m4a',
+          './audio/events/crash_medium.m4a',
+          './audio/events/crash_heavy.m4a',
+          './audio/events/crash_glass.m4a',
+          './audio/loops/tire_screech.m4a',
+          './audio/loops/gravel_offroad.m4a',
         ])
       )
       .catch(() => {})
@@ -59,7 +60,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Cache-First for immutable heavy 3D models (.glb), PBR textures (.webp), audio (.mp3) & spatial chunks (.json)!
+  // Cache-First for immutable heavy 3D models (.glb), PBR textures (.webp), audio (.m4a) & spatial chunks (.json)!
   if (isHeavyAsset(url.pathname)) {
     event.respondWith(
       caches.open(ASSETS_CACHE).then(async (cache) => {

@@ -8,9 +8,12 @@ export type HeadlightType = 'led6000' | 'halogen3200';
 
 export interface VehicleCustomConfig {
   paintHex: string;
+  paintCustomized?: boolean;
   paintFinish: PaintFinish;
   glassTint: GlassTint;
+  glassCustomized?: boolean;
   rimColor: RimColorId;
+  rimCustomized?: boolean;
   rideHeightCm: number; // -6 to +10 cm
   accRollbar: boolean;
   accRoofRack: boolean;
@@ -37,7 +40,7 @@ const RIM_COLORS: Record<RimColorId, { hex: number; metalness: number; roughness
   chrome: { hex: 0xeaf0f6, metalness: 0.96, roughness: 0.12 },
 };
 
-const STORAGE_KEY = 'qimmadrive_custom_v95';
+const STORAGE_KEY = 'qimmadrive_custom_v953';
 
 export function getDefaultCustomization(kind: VehicleKind, defaultPaintNum: number, defaultIsOldEra: boolean): VehicleCustomConfig {
   const hex = '#' + defaultPaintNum.toString(16).padStart(6, '0');
@@ -45,9 +48,12 @@ export function getDefaultCustomization(kind: VehicleKind, defaultPaintNum: numb
   const isShas = kind.startsWith('shas');
   return {
     paintHex: hex,
+    paintCustomized: false,
     paintFinish: 'gloss',
     glassTint: 'medium',
-    rimColor: 'silver',
+    glassCustomized: false,
+    rimColor: kind === 'hilux_old' ? 'black' : 'silver',
+    rimCustomized: false,
     rideHeightCm: 0,
     accRollbar: isShas,
     accRoofRack: false,
@@ -133,15 +139,17 @@ export function getCustomYemeniPlateTexture(plateText: string): THREE.CanvasText
 /**
  * Applies live paint, finish, window tint, rim color, ride height, Yemeni accessories,
  * custom license plate CanvasTexture, and LED 6000K / Halogen 3200K headlights to any BuiltVehicle!
+ * v9.5.3: NEVER overwrites native Sketchfab/Drive factory PBR textures/colors unless the player
+ * explicitly customized paint/glass/rims!
  */
 export function applyCustomizationToVehicle(v: BuiltVehicle, cfg: VehicleCustomConfig): void {
   const paintColor = new THREE.Color(cfg.paintHex);
   const isMatte = cfg.paintFinish === 'matte';
   const rimSpec = RIM_COLORS[cfg.rimColor] ?? RIM_COLORS.silver;
   const tintMap: Record<GlassTint, { hex: number; opacity: number }> = {
-    clear: { hex: 0x2a3c4d, opacity: 0.34 },
-    medium: { hex: 0x101a24, opacity: 0.64 },
-    dark: { hex: 0x05080d, opacity: 0.90 },
+    clear: { hex: 0x243444, opacity: 0.44 },
+    medium: { hex: 0x10151c, opacity: 0.82 },
+    dark: { hex: 0x06090e, opacity: 0.93 },
   };
   const tint = tintMap[cfg.glassTint] ?? tintMap.medium;
   const plateTex = getCustomYemeniPlateTexture(cfg.plateNumber);
@@ -173,24 +181,31 @@ export function applyCustomizationToVehicle(v: BuiltVehicle, cfg: VehicleCustomC
         if (!(rawMat instanceof THREE.MeshStandardMaterial)) continue;
         const mName = (rawMat.name || '').toLowerCase();
 
+        // Never overwrite matte rubber tires, grilles, or rough offroad armor!
+        if (mName.includes('tire_rubber') || mName.includes('offroad_armor') || mName.includes('grille_black')) {
+          continue;
+        }
+
         if (mName.startsWith('body_paint') || nm.includes('_BodyPaint')) {
-          rawMat.color.copy(paintColor);
-          // Hood anti-glare roughness >= 0.48 even in gloss mode (Clearcoat adds realistic reflections without white blowout!)
-          rawMat.roughness = isMatte ? 0.78 : 0.48;
-          rawMat.metalness = isMatte ? 0.14 : 0.46;
-          if (rawMat instanceof THREE.MeshPhysicalMaterial) {
-            rawMat.clearcoat = isMatte ? 0.06 : 0.92;
-            rawMat.clearcoatRoughness = isMatte ? 0.55 : 0.22;
+          // Only recolor Body_Paint when the player explicitly chose a custom paint or matte finish!
+          if (cfg.paintCustomized || isMatte) {
+            rawMat.color.copy(paintColor);
+            rawMat.roughness = isMatte ? 0.74 : 0.24;
+            rawMat.metalness = isMatte ? 0.14 : 0.50;
+            if (rawMat instanceof THREE.MeshPhysicalMaterial) {
+              rawMat.clearcoat = isMatte ? 0.06 : 0.90;
+              rawMat.clearcoatRoughness = isMatte ? 0.52 : 0.12;
+            }
           }
-        } else if (mName === 'glass' || mName.startsWith('glass_') || nm.includes('_Glass')) {
+        } else if ((mName === 'glass' || mName.startsWith('glass_') || nm.includes('_Glass')) && cfg.glassCustomized) {
           const wasTransp = rawMat.transparent;
           rawMat.color.setHex(tint.hex);
           rawMat.transparent = true;
           rawMat.opacity = tint.opacity;
           rawMat.roughness = 0.08;
-          rawMat.metalness = 0.18;
+          rawMat.metalness = 0.15;
           if (!wasTransp) rawMat.needsUpdate = true;
-        } else if (mName.startsWith('rim_mat')) {
+        } else if (mName.startsWith('rim_mat') && cfg.rimCustomized) {
           rawMat.color.setHex(rimSpec.hex);
           rawMat.metalness = rimSpec.metalness;
           rawMat.roughness = rimSpec.roughness;

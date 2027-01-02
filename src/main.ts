@@ -15,6 +15,7 @@ import {
   getGarageFilterGroup,
   getLoadedVehicleModels,
   getRealGlbFileForKind,
+  getVehicleEngineClass,
   isSketchfabVehicle,
   preloadAllRealVehicles,
   preloadCoreVehicle,
@@ -98,25 +99,80 @@ const { renderer, contextLabel } = initRes;
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
 renderer.setSize(window.innerWidth, window.innerHeight, false);
-// v9.5-web: True AgX Filmic Tone Mapping (exposure = 1.15) — rich dark-mountain contrast & zero white highlight clipping!
+// v9.5.3-web: True AgX Filmic Tone Mapping (exposure = 1.05) — balanced PBR contrast & ZERO washed-out glare!
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1100);
 
 // =========================================================================
-// PBR ENVIRONMENT REFLECTIONS (PMREMGenerator + RoomEnvironment)
-// Gives realistic sky/automotive clearcoat reflections on all 34 vehicles & 3D Showroom!
+// PBR ENVIRONMENT REFLECTIONS (v9.5.3):
+// - RoomEnvironment PMREM for 3D Showroom & Cockpit (1.15 intensity -> crisp metallic/glass reflections)
+// - Dynamic Sky/Sun PMREM for Road Scene (morning / sunset / rain / night, intensity 1.05-1.15!)
 // =========================================================================
-let sharedEnvTex: THREE.Texture | null = null;
+let sharedRoomEnvTex: THREE.Texture | null = null;
+const roadSkyEnvCache = new Map<WeatherId, THREE.Texture>();
+let sharedPmremGen: THREE.PMREMGenerator | null = null;
+
+function getRoadSkyEnvTexture(id: WeatherId): THREE.Texture | null {
+  const existing = roadSkyEnvCache.get(id);
+  if (existing) return existing;
+  if (!sharedPmremGen) return sharedRoomEnvTex;
+
+  const envScene = new THREE.Scene();
+  const palette: Record<WeatherId, { top: number; horiz: number; ground: number; sun: number; sunPos: [number, number, number]; sunScale: number }> = {
+    morning: { top: 0x3b82f6, horiz: 0xdbeafe, ground: 0x3a4a34, sun: 0xfff8e6, sunPos: [18, 22, -16], sunScale: 6.5 },
+    sunset:  { top: 0x2a4578, horiz: 0xf4a261, ground: 0x2f362c, sun: 0xffd27a, sunPos: [22, 11, -18], sunScale: 7.5 },
+    rain:    { top: 0x475569, horiz: 0x94a3b8, ground: 0x252d36, sun: 0xcbd5e1, sunPos: [12, 24, -10], sunScale: 9.0 },
+    night:   { top: 0x0b1326, horiz: 0x1e2c48, ground: 0x0c1018, sun: 0x9ec5ff, sunPos: [-16, 20, -14], sunScale: 4.5 },
+  };
+  const p = palette[id];
+
+  // Procedural vertical gradient sky dome for realistic automotive reflections!
+  const skyGeo = new THREE.SphereGeometry(40, 24, 16);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      uTop: { value: new THREE.Color(p.top) },
+      uHoriz: { value: new THREE.Color(p.horiz) },
+      uGround: { value: new THREE.Color(p.ground) },
+    },
+    vertexShader: `varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uTop; uniform vec3 uHoriz; uniform vec3 uGround;
+      varying vec3 vPos;
+      void main() {
+        float h = normalize(vPos).y;
+        vec3 col = h >= 0.0 ? mix(uHoriz, uTop, pow(clamp(h, 0.0, 1.0), 0.55))
+                            : mix(uHoriz * 0.65, uGround, pow(clamp(-h, 0.0, 1.0), 0.45));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  envScene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // Sun/Moon specular reflection disc + soft horizon bounce panel
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(p.sunScale, 16, 12),
+    new THREE.MeshBasicMaterial({ color: p.sun })
+  );
+  sunDisc.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
+  envScene.add(sunDisc);
+
+  const tex = sharedPmremGen.fromScene(envScene, 0.035).texture;
+  skyGeo.dispose();
+  skyMat.dispose();
+  roadSkyEnvCache.set(id, tex);
+  return tex;
+}
+
 try {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  sharedEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = sharedEnvTex;
-  scene.environmentIntensity = 0.52;
-  pmrem.dispose();
+  sharedPmremGen = new THREE.PMREMGenerator(renderer);
+  sharedRoomEnvTex = sharedPmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = getRoadSkyEnvTexture('sunset') ?? sharedRoomEnvTex;
+  scene.environmentIntensity = 1.12;
 } catch {
   // Graceful fallback if PMREM unsupported on a rare legacy GPU
 }
@@ -129,7 +185,7 @@ scene.add(world.root);
 // Share soft contact shadow WebP texture with all vehicles
 setVehicleContactShadowTexture(world.materials.contactShadowTex);
 
-// 2. Fast-Start Core: pre-warm default Shas + Hilux 2026 + Traffic LODs
+// 2. Fast-Start Core: lazy-load selected HD Player GLB on demand + lightweight Traffic LODs in background!
 preloadCoreVehicle().finally(() => {
   preloadTrafficVehicles();
 });
@@ -160,9 +216,9 @@ const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex)
 scene.add(traffic.root);
 player.attachSubstepTrafficCollider(() => traffic.resolvePlayerTrafficCollisions(player));
 
-// v9.5-web: Full-Screen Interactive 3D Showroom Garage + Zero-Glitch Second-Pass 3D Cockpit!
-const showroom = new GarageShowroom3D(canvas, sharedEnvTex);
-const cockpit = new ZeroGlitchCockpitPass(window.innerWidth / window.innerHeight);
+// v9.5.3-web: Full-Screen Interactive 3D Showroom Garage + PBR Leather 3D Cockpit with RoomEnvironment PMREM!
+const showroom = new GarageShowroom3D(canvas, sharedRoomEnvTex);
+const cockpit = new ZeroGlitchCockpitPass(window.innerWidth / window.innerHeight, sharedRoomEnvTex);
 
 // 3. Real CC0 Audio Engine (ZERO OscillatorNode!)
 const audio = new RealAudioEngine();
@@ -327,7 +383,8 @@ function selectPlayerVehicle(kind: VehicleKind): void {
     player.vehicle.spec.engineBank,
     player.vehicle.spec.hornType,
     player.vehicle.spec.audioSignature,
-    player.vehicle.spec.soundProfile
+    player.vehicle.spec.soundProfile,
+    getVehicleEngineClass(safeKind)
   );
   syncSpecialButton();
   try {
@@ -359,11 +416,11 @@ function syncShowroomCustomizationUI(kind: VehicleKind, cfg: VehicleCustomConfig
   for (const sw of PAINT_PRESETS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'sr-swatch-btn' + (cfg.paintHex.toLowerCase() === sw.hex.toLowerCase() ? ' is-active' : '');
+    b.className = 'sr-swatch-btn' + (cfg.paintCustomized && cfg.paintHex.toLowerCase() === sw.hex.toLowerCase() ? ' is-active' : '');
     b.style.background = sw.hex;
     b.title = sw.labelAr;
     b.addEventListener('click', () => {
-      const next = showroom.updateConfig({ paintHex: sw.hex });
+      const next = showroom.updateConfig({ paintHex: sw.hex, paintCustomized: true });
       syncShowroomCustomizationUI(showroom.getKind(), next);
     });
     srPaintSwatches.appendChild(b);
@@ -405,7 +462,13 @@ function renderShowroomStrip(): void {
     chip.addEventListener('click', () => {
       audio.unlock();
       const cfg = showroom.selectVehicle(item.id);
-      audio.setVehicleAudio(item.engineBank, item.hornType, item.audioSignature, item.soundProfile);
+      audio.setVehicleAudio(
+        item.engineBank,
+        item.hornType,
+        item.audioSignature,
+        item.soundProfile,
+        getVehicleEngineClass(item.id)
+      );
       syncShowroomCustomizationUI(item.id, cfg);
       renderShowroomStrip();
     });
@@ -435,11 +498,12 @@ function closeShowroomGarage(applySelection: boolean): void {
   hudLayerEl.classList.remove('hidden');
   if (applySelection) {
     selectPlayerVehicle(chosenKind);
+    audio.playDoorClose();
   } else {
     player.applySavedCustomization();
     syncCockpitHoodColor();
     const s = player.vehicle.spec;
-    audio.setVehicleAudio(s.engineBank, s.hornType, s.audioSignature, s.soundProfile);
+    audio.setVehicleAudio(s.engineBank, s.hornType, s.audioSignature, s.soundProfile, getVehicleEngineClass(s.id));
   }
 }
 
@@ -473,19 +537,19 @@ for (const tab of garageTabBtns) {
 
 for (const b of srFinishBtns) {
   b.addEventListener('click', () => {
-    const next = showroom.updateConfig({ paintFinish: (b.dataset.finish || 'gloss') as PaintFinish });
+    const next = showroom.updateConfig({ paintFinish: (b.dataset.finish || 'gloss') as PaintFinish, paintCustomized: true });
     syncShowroomCustomizationUI(showroom.getKind(), next);
   });
 }
 for (const b of srTintBtns) {
   b.addEventListener('click', () => {
-    const next = showroom.updateConfig({ glassTint: (b.dataset.tint || 'medium') as GlassTint });
+    const next = showroom.updateConfig({ glassTint: (b.dataset.tint || 'medium') as GlassTint, glassCustomized: true });
     syncShowroomCustomizationUI(showroom.getKind(), next);
   });
 }
 for (const b of srRimBtns) {
   b.addEventListener('click', () => {
-    const next = showroom.updateConfig({ rimColor: (b.dataset.rim || 'silver') as RimColorId });
+    const next = showroom.updateConfig({ rimColor: (b.dataset.rim || 'silver') as RimColorId, rimCustomized: true });
     syncShowroomCustomizationUI(showroom.getKind(), next);
   });
 }
@@ -621,8 +685,10 @@ const setWeatherState = (id: WeatherId) => {
   player.setRainMode(id === 'rain');
   cockpit.setLightingMode(id === 'night', id === 'sunset');
   audio.setWeather(id);
-  scene.environmentIntensity = id === 'night' ? 0.22 : id === 'rain' ? 0.56 : id === 'morning' ? 0.64 : 0.52;
-  renderer.toneMappingExposure = id === 'night' ? 1.15 : id === 'rain' ? 1.12 : 1.15;
+  const skyEnv = getRoadSkyEnvTexture(id);
+  if (skyEnv) scene.environment = skyEnv;
+  scene.environmentIntensity = id === 'night' ? 0.45 : id === 'rain' ? 0.92 : id === 'morning' ? 1.15 : 1.10;
+  renderer.toneMappingExposure = 1.05;
   syncBeamButton();
 };
 setWeatherState('sunset');
@@ -671,7 +737,8 @@ audio.setVehicleAudio(
   player.vehicle.spec.engineBank,
   player.vehicle.spec.hornType,
   player.vehicle.spec.audioSignature,
-  player.vehicle.spec.soundProfile
+  player.vehicle.spec.soundProfile,
+  getVehicleEngineClass(player.vehicle.spec.id)
 );
 
 // Fullscreen API + smart auto-fullscreen on mobile first touch
@@ -1276,6 +1343,7 @@ window.__QIMMA__ = {
       offroadDepthM: Number(player.offroadDepthM.toFixed(2)),
       maxOffroadDepthM: Number(player.maxOffroadDepthM.toFixed(2)),
       maxAsphaltBounceCm: Number(player.maxAsphaltBounceCm.toFixed(3)),
+      groundPenetration: Number(player.maxGroundPenetrationM.toFixed(4)),
       qualityPreset: currentQuality,
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
@@ -1574,6 +1642,7 @@ window.__QIMMA__ = {
 // Main Smooth Animation Loop
 let lastTime = performance.now();
 let lastLineupRender = 0;
+let prevHandbrakeHeld = false;
 function animate(now: number): void {
   requestAnimationFrame(animate);
   if (renderPaused) return;
@@ -1608,8 +1677,14 @@ function animate(now: number): void {
   }
   mp.update(dt, player);
 
-  audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh(), player.getGearLabel());
-  audio.updateTireSlip(player.tireSlipIntensity, player.getSpeedKmh());
+  const speedKmh = player.getSpeedKmh();
+  audio.updateEngine(player.getRpmNorm(), input.throttle, speedKmh, player.getGearLabel());
+  audio.updateTireSlip(player.tireSlipIntensity, speedKmh);
+  audio.updateRoadGravel(player.isOffroad, speedKmh);
+  if (input.handbrake && !prevHandbrakeHeld) {
+    audio.playHandbrake();
+  }
+  prevHandbrakeHeld = input.handbrake;
   audio.setHorn(input.horn);
 
   hudAccum += dt;

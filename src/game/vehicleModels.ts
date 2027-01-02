@@ -121,31 +121,55 @@ export const SKETCHFAB_VEHICLES: VehicleKind[] = [
 
 export type GarageFilterGroup = '4x4' | 'van' | 'sedan';
 
-// Apply authentic Arabic names, subtitles, and exact normalized metric dimensions to all 17 authentic entries!
+// Apply authentic Arabic names, subtitles, default paints, and exact normalized metric dimensions to all 17 authentic entries!
+export type V96EngineClass = 'diesel_pickup_truck' | 'bus_van_diesel' | 'sedan_petrol_4cyl' | 'v8_luxury_sport';
+
 const SKETCHFAB_META_OVERRIDES: Partial<
   Record<
     VehicleKind,
-    { nameAr: string; subtitleAr: string; era: 'قديم' | 'متوسط' | 'حديث'; length: number; width: number; height: number; group: GarageFilterGroup }
+    {
+      nameAr: string;
+      subtitleAr: string;
+      era: 'قديم' | 'متوسط' | 'حديث';
+      length: number;
+      width: number;
+      height: number;
+      group: GarageFilterGroup;
+      defaultPaint?: number;
+      engineClass: V96EngineClass;
+      hornType?: 'horn_car' | 'horn_bus' | 'horn_truck';
+    }
   >
 > = {
-  santafe_new:  { nameAr: 'تويوتا فورتشنر 2021',       subtitleAr: 'SUV عائلي دفع رباعي • V6 / ديزل',    era: 'حديث',  length: 4.80, width: 2.08, height: 1.82, group: '4x4' },
-  lc_300_new:   { nameAr: 'تويوتا برادو 2025',          subtitleAr: 'لاندكروزر برادو الجديد • دفع رباعي', era: 'حديث',  length: 4.92, width: 2.10, height: 1.88, group: '4x4' },
-  hilux_new:    { nameAr: 'تويوتا هايلكس 2026',        subtitleAr: 'بيك أب غمارتين دفع رباعي • تيربو',   era: 'حديث',  length: 5.32, width: 2.10, height: 1.84, group: '4x4' },
-  hilux_old:    { nameAr: 'تويوتا هايلكس أوف رود 4x4', subtitleAr: 'بيك أب مجهز بسنوركل وسلة • دفع رباعي', era: 'حديث', length: 5.18, width: 2.08, height: 2.04, group: '4x4' },
-  shas_double:  { nameAr: 'ميتسوبيشي L200 دبل',        subtitleAr: 'بيك أب دبل كابين • عزم جبلي قوي',   era: 'حديث',  length: 5.22, width: 2.13, height: 1.87, group: '4x4' },
-  lc_80_old:    { nameAr: 'مرسيدس G63 AMG',            subtitleAr: 'دفع رباعي فاخر • V8 بيتيربو',       era: 'حديث',  length: 4.86, width: 2.15, height: 1.93, group: '4x4' },
-  vitara_old:   { nameAr: 'تويوتا راف فور TRD',        subtitleAr: 'كروس أوفر رياضي • دفع كلي AWD',     era: 'حديث',  length: 4.62, width: 2.18, height: 1.78, group: '4x4' },
-  dump_truck:   { nameAr: 'شاحنة مرسيدس Zetros 4x4',   subtitleAr: 'شاحنة جبلية ثقيلة • ديزل 4×4',       era: 'متوسط', length: 6.40, width: 2.32, height: 2.92, group: '4x4' },
-  hiace_2012:   { nameAr: 'باص فرزة هايس 2005',        subtitleAr: 'باص فرزة يمني • نقل ركاب إب-بعدان', era: 'متوسط', length: 5.05, width: 1.94, height: 2.12, group: 'van' },
-  hiace_old:    { nameAr: 'باص هايس 1982 كومبي',       subtitleAr: 'باص كلاسيكي تاريخي • ديزل',         era: 'قديم',  length: 4.78, width: 1.96, height: 1.97, group: 'van' },
-  corolla_new:  { nameAr: 'تويوتا كورولا 2020',        subtitleAr: 'سيدان اقتصادية • ثبات عالٍ',        era: 'حديث',  length: 4.66, width: 2.09, height: 1.64, group: 'sedan' },
-  corolla_2008: { nameAr: 'تويوتا كورولا 2017',        subtitleAr: 'سيدان عملية شعبية • E170',          era: 'متوسط', length: 4.64, width: 2.08, height: 1.62, group: 'sedan' },
-  camry_old:    { nameAr: 'تويوتا كامري 2022 هايبرد',  subtitleAr: 'سيدان XV70 هجين • قيادة ناعمة',     era: 'حديث',  length: 4.88, width: 2.09, height: 1.56, group: 'sedan' },
-  sunny_old:    { nameAr: 'تويوتا كامري V80',          subtitleAr: 'سيدان عصرية • تسارع وثبات',         era: 'حديث',  length: 4.90, width: 2.08, height: 1.56, group: 'sedan' },
-  elantra_new:  { nameAr: 'هيونداي إلنترا N 2026',     subtitleAr: 'سيدان رياضية تيربو • N-Line',       era: 'حديث',  length: 4.68, width: 2.08, height: 1.54, group: 'sedan' },
-  echo_yaris:   { nameAr: 'هيونداي i10 / أورا',        subtitleAr: 'هاتشباك رشيقة للمدينة والمنعطفات',  era: 'حديث',  length: 4.02, width: 1.95, height: 1.50, group: 'sedan' },
-  accent_old:   { nameAr: 'مرسيدس مايباخ 2022',        subtitleAr: 'سيدان فارهة S-Class • V8 هادئ',     era: 'حديث',  length: 5.38, width: 2.13, height: 1.61, group: 'sedan' },
+  santafe_new:  { nameAr: 'تويوتا فورتشنر 2021',       subtitleAr: 'SUV عائلي دفع رباعي • تيربو ديزل',   era: 'حديث',  length: 4.80, width: 2.08, height: 1.82, group: '4x4', engineClass: 'diesel_pickup_truck', hornType: 'horn_car' },
+  lc_300_new:   { nameAr: 'تويوتا برادو 2025',          subtitleAr: 'لاندكروزر برادو الجديد • V8 / 4×4', era: 'حديث',  length: 4.92, width: 2.10, height: 1.88, group: '4x4', engineClass: 'v8_luxury_sport',     hornType: 'horn_car' },
+  hilux_new:    { nameAr: 'تويوتا هايلكس 2026',        subtitleAr: 'بيك أب غمارتين دفع رباعي • ديزل',   era: 'حديث',  length: 5.32, width: 2.10, height: 1.84, group: '4x4', engineClass: 'diesel_pickup_truck', hornType: 'horn_car' },
+  hilux_old:    { nameAr: 'تويوتا هايلكس أوف رود 4x4', subtitleAr: 'بيك أب مجهز بسنوركل وسلة • دفع رباعي', era: 'حديث', length: 5.18, width: 2.08, height: 2.04, group: '4x4', defaultPaint: 0xd6c7a9, engineClass: 'diesel_pickup_truck', hornType: 'horn_car' },
+  shas_double:  { nameAr: 'ميتسوبيشي L200 دبل',        subtitleAr: 'بيك أب دبل كابين • عزم جبلي ديزل',  era: 'حديث',  length: 5.22, width: 2.13, height: 1.87, group: '4x4', engineClass: 'diesel_pickup_truck', hornType: 'horn_car' },
+  lc_80_old:    { nameAr: 'مرسيدس G63 AMG',            subtitleAr: 'دفع رباعي فاخر • V8 بيتيربو',       era: 'حديث',  length: 4.86, width: 2.15, height: 1.93, group: '4x4', engineClass: 'v8_luxury_sport',     hornType: 'horn_car' },
+  vitara_old:   { nameAr: 'تويوتا راف فور TRD',        subtitleAr: 'كروس أوفر رياضي • دفع كلي AWD',     era: 'حديث',  length: 4.62, width: 2.18, height: 1.78, group: '4x4', engineClass: 'sedan_petrol_4cyl',   hornType: 'horn_car' },
+  dump_truck:   { nameAr: 'شاحنة مرسيدس Zetros 4x4',   subtitleAr: 'شاحنة جبلية ثقيلة • ديزل 4×4',       era: 'متوسط', length: 6.40, width: 2.32, height: 2.92, group: '4x4', engineClass: 'diesel_pickup_truck', hornType: 'horn_truck' },
+  hiace_2012:   { nameAr: 'باص فرزة هايس 2005',        subtitleAr: 'باص فرزة يمني • نقل ركاب إب-بعدان', era: 'متوسط', length: 5.05, width: 1.94, height: 2.12, group: 'van', engineClass: 'bus_van_diesel',      hornType: 'horn_bus' },
+  hiace_old:    { nameAr: 'باص هايس 1982 كومبي',       subtitleAr: 'باص كلاسيكي تاريخي • ديزل',         era: 'قديم',  length: 4.78, width: 1.96, height: 1.97, group: 'van', engineClass: 'bus_van_diesel',      hornType: 'horn_bus' },
+  corolla_new:  { nameAr: 'تويوتا كورولا 2020',        subtitleAr: 'سيدان اقتصادية • ثبات عالٍ',        era: 'حديث',  length: 4.66, width: 2.09, height: 1.64, group: 'sedan', engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  corolla_2008: { nameAr: 'تويوتا كورولا 2017',        subtitleAr: 'سيدان عملية شعبية • E170',          era: 'متوسط', length: 4.64, width: 2.08, height: 1.62, group: 'sedan', defaultPaint: 0xcfd6df, engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  camry_old:    { nameAr: 'تويوتا كامري 2022 هايبرد',  subtitleAr: 'سيدان XV70 هجين • قيادة ناعمة',     era: 'حديث',  length: 4.88, width: 2.09, height: 1.56, group: 'sedan', engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  sunny_old:    { nameAr: 'تويوتا كامري V80',          subtitleAr: 'سيدان عصرية • تسارع وثبات',         era: 'حديث',  length: 4.90, width: 2.08, height: 1.56, group: 'sedan', engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  elantra_new:  { nameAr: 'هيونداي إلنترا N 2026',     subtitleAr: 'سيدان رياضية تيربو • N-Line',       era: 'حديث',  length: 4.68, width: 2.08, height: 1.54, group: 'sedan', engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  echo_yaris:   { nameAr: 'هيونداي i10 / أورا',        subtitleAr: 'هاتشباك رشيقة للمدينة والمنعطفات',  era: 'حديث',  length: 4.02, width: 1.95, height: 1.50, group: 'sedan', engineClass: 'sedan_petrol_4cyl', hornType: 'horn_car' },
+  accent_old:   { nameAr: 'مرسيدس مايباخ 2022',        subtitleAr: 'سيدان فارهة S-Class • V8 هادئ',     era: 'حديث',  length: 5.38, width: 2.13, height: 1.61, group: 'sedan', defaultPaint: 0xc8aa6e, engineClass: 'v8_luxury_sport', hornType: 'horn_car' },
 };
+
+const ENGINE_CLASS_TO_BANK: Record<V96EngineClass, VehicleCatalogEntry['engineBank']> = {
+  diesel_pickup_truck: 'bank_heavy_truck_diesel',
+  bus_van_diesel: 'bank_van_diesel',
+  sedan_petrol_4cyl: 'bank_modern_sedan',
+  v8_luxury_sport: 'bank_v8_luxury',
+};
+
+export function getVehicleEngineClass(kind: VehicleKind): V96EngineClass {
+  return SKETCHFAB_META_OVERRIDES[kind]?.engineClass ?? 'sedan_petrol_4cyl';
+}
 
 for (const kind of SKETCHFAB_VEHICLES) {
   const ov = SKETCHFAB_META_OVERRIDES[kind];
@@ -157,6 +181,9 @@ for (const kind of SKETCHFAB_VEHICLES) {
     entry.length = ov.length;
     entry.width = ov.width;
     entry.height = ov.height;
+    if (ov.defaultPaint !== undefined) entry.defaultPaint = ov.defaultPaint;
+    if (ov.hornType) entry.hornType = ov.hornType;
+    entry.engineBank = ENGINE_CLASS_TO_BANK[ov.engineClass];
   }
 }
 
@@ -181,7 +208,7 @@ interface RealGlbSpec {
 
 const REAL_GLB_CONFIG: Partial<Record<VehicleKind, RealGlbSpec>> = {
   // === 17 AUTHENTIC NORMALIZED DRACO MODELS (13 Sketchfab + 4 Clean Drive cardo) ===
-  santafe_new:  { path: 'sketchfab/fortuner_2021.glb',        lodPath: 'sketchfab/fortuner_2021_lod.glb',        yaw: 0,       isSketchfab: true },
+  santafe_new:  { path: 'sketchfab/fortuner_2021.glb',        lodPath: 'sketchfab/fortuner_2021_lod.glb',        yaw: Math.PI, isSketchfab: true },
   lc_300_new:   { path: 'sketchfab/toyota_prado_2025.glb',    lodPath: 'sketchfab/toyota_prado_2025_lod.glb',    yaw: Math.PI, isSketchfab: true },
   hilux_new:    { path: 'sketchfab/hilux_2026.glb',           lodPath: 'sketchfab/hilux_2026_lod.glb',           yaw: Math.PI, isSketchfab: true },
   hilux_old:    { path: 'sketchfab/toyota_hilux_classic.glb', lodPath: 'sketchfab/toyota_hilux_classic_lod.glb', yaw: Math.PI, isSketchfab: true },
@@ -191,12 +218,12 @@ const REAL_GLB_CONFIG: Partial<Record<VehicleKind, RealGlbSpec>> = {
   dump_truck:   { path: 'sketchfab/zetros_4x4.glb',           lodPath: 'sketchfab/zetros_4x4_lod.glb',           yaw: Math.PI, isSketchfab: true },
   hiace_2012:   { path: 'sketchfab/hiace_2005.glb',           lodPath: 'sketchfab/hiace_2005_lod.glb',           yaw: 0,       isSketchfab: true },
   hiace_old:    { path: 'sketchfab/hiace_1982.glb',           lodPath: 'sketchfab/hiace_1982_lod.glb',           yaw: Math.PI, isSketchfab: true },
-  corolla_new:  { path: 'sketchfab/corolla_2020.glb',         lodPath: 'sketchfab/corolla_2020_lod.glb',         yaw: 0,       isSketchfab: true },
-  corolla_2008: { path: 'sketchfab/corolla_2017.glb',         lodPath: 'sketchfab/corolla_2017_lod.glb',         yaw: 0,       isSketchfab: true },
-  camry_old:    { path: 'sketchfab/camry_xv70.glb',           lodPath: 'sketchfab/camry_xv70_lod.glb',           yaw: 0,       isSketchfab: true },
-  sunny_old:    { path: 'sketchfab/camry_v80.glb',            lodPath: 'sketchfab/camry_v80_lod.glb',            yaw: 0,       isSketchfab: true },
+  corolla_new:  { path: 'sketchfab/corolla_2020.glb',         lodPath: 'sketchfab/corolla_2020_lod.glb',         yaw: Math.PI, isSketchfab: true },
+  corolla_2008: { path: 'sketchfab/corolla_2017.glb',         lodPath: 'sketchfab/corolla_2017_lod.glb',         yaw: Math.PI, isSketchfab: true },
+  camry_old:    { path: 'sketchfab/camry_xv70.glb',           lodPath: 'sketchfab/camry_xv70_lod.glb',           yaw: Math.PI, isSketchfab: true },
+  sunny_old:    { path: 'sketchfab/camry_v80.glb',            lodPath: 'sketchfab/camry_v80_lod.glb',            yaw: Math.PI, isSketchfab: true },
   elantra_new:  { path: 'sketchfab/elantra_2026.glb',         lodPath: 'sketchfab/elantra_2026_lod.glb',         yaw: Math.PI, isSketchfab: true },
-  echo_yaris:   { path: 'sketchfab/i10_aura.glb',             lodPath: 'sketchfab/i10_aura_lod.glb',             yaw: 0,       isSketchfab: true },
+  echo_yaris:   { path: 'sketchfab/i10_aura.glb',             lodPath: 'sketchfab/i10_aura_lod.glb',             yaw: Math.PI, isSketchfab: true },
   accent_old:   { path: 'sketchfab/maybach_2022.glb',         lodPath: 'sketchfab/maybach_2022_lod.glb',         yaw: Math.PI, isSketchfab: true },
 };
 
@@ -398,12 +425,21 @@ function loadRealGlbRaw(relPath: string): Promise<THREE.Group | null> {
           for (const m of mats) {
             if (m instanceof THREE.MeshStandardMaterial) {
               const mn = (m.name || '').toLowerCase();
-              m.envMapIntensity = mn.startsWith('glass') ? 2.1 : 1.35;
-              if (mn.startsWith('body_paint')) {
-                // Anti-glare hood roughness >= 0.48 prevents night LED blowout under AgX!
-                m.roughness = Math.max(0.48, Math.min(0.75, m.roughness));
-              } else if (!mn.startsWith('glass') && !mn.startsWith('rim_mat')) {
-                m.roughness = Math.min(0.88, Math.max(0.28, m.roughness));
+              const isTire = mn.includes('tire_rubber') || mn.includes('offroad_armor') || mn.includes('grille_black');
+              const isGlass = mn.startsWith('glass');
+              // Preserve original Sketchfab/Drive PBR roughnessMap, metalnessMap, normalMap & emissiveMap!
+              if (isGlass) {
+                m.envMapIntensity = 2.1;
+              } else if (isTire) {
+                m.envMapIntensity = 0.65;
+              } else if (mn.startsWith('body_paint')) {
+                m.envMapIntensity = 1.45;
+                if (m instanceof THREE.MeshPhysicalMaterial) {
+                  m.clearcoat = Math.max(m.clearcoat, 0.72);
+                  m.clearcoatRoughness = Math.min(m.clearcoatRoughness || 0.16, 0.16);
+                }
+              } else {
+                m.envMapIntensity = 1.30;
               }
               m.needsUpdate = true;
             }
@@ -647,18 +683,18 @@ export function preloadSketchfabVehicles(): Promise<void> {
 }
 
 export function preloadCoreVehicle(): Promise<void> {
-  return Promise.all([
-    initCustomVehiclesManifest(),
-    loadRealGlbRaw('sketchfab/fortuner_2021.glb'),
-    loadRealGlbRaw('sketchfab/hilux_2026.glb'),
-  ]).then(() => undefined);
+  return initCustomVehiclesManifest();
 }
 
-export function preloadTrafficVehicles(): Promise<void> {
+export async function preloadTrafficVehicles(): Promise<void> {
   const trafficPaths = Array.from(
     new Set(Object.values(REAL_GLB_CONFIG).map((c) => c!.lodPath || c!.path))
   );
-  return Promise.all(trafficPaths.map((f) => loadRealGlbRaw(f))).then(() => undefined);
+  // Stagger LOD loading sequentially so Draco WASM decode never blocks main thread or spikes mobile RAM!
+  for (const f of trafficPaths) {
+    await new Promise((r) => setTimeout(r, 140));
+    await loadRealGlbRaw(f);
+  }
 }
 
 const _instDummy = new THREE.Object3D();
@@ -1172,13 +1208,32 @@ export function createVehicleInstance(
       }
     }
 
-    // Discover Blender-rigged Wheel_FL/FR/RL/RR, Steer_FL/FR & hide optional Acc_* accessories by default
+    // Discover ONLY properly centered Wheel_FL/FR/RL/RR & Steer_FL/FR nodes (prevents any off-center wheel from swinging into the air!)
     glbWheelNodes.length = 0;
     glbSteerNodes.length = 0;
+    const _wBox = new THREE.Box3();
+    const _wCenter = new THREE.Vector3();
     fitted.traverse((obj) => {
       const nm = obj.name || '';
       if (nm === 'Wheel_FL' || nm === 'Wheel_FR' || nm === 'Wheel_RL' || nm === 'Wheel_RR') {
-        glbWheelNodes.push(obj);
+        // Compute local mesh center relative to obj's own origin; skip if pivot is off-center!
+        let maxOffset = 0;
+        let hasGeom = false;
+        obj.traverse((ch) => {
+          if ((ch as THREE.Mesh).isMesh && (ch as THREE.Mesh).geometry) {
+            const g = (ch as THREE.Mesh).geometry;
+            if (!g.boundingBox) g.computeBoundingBox();
+            if (g.boundingBox) {
+              _wBox.copy(g.boundingBox);
+              _wBox.getCenter(_wCenter);
+              maxOffset = Math.max(maxOffset, _wCenter.length());
+              hasGeom = true;
+            }
+          }
+        });
+        if (hasGeom && maxOffset <= 0.14) {
+          glbWheelNodes.push(obj);
+        }
       } else if (nm === 'Steer_FL' || nm === 'Steer_FR') {
         glbSteerNodes.push(obj);
       } else if (

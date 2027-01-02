@@ -59,6 +59,7 @@ export class PlayerController {
   maxOffroadDepthM = 0;
   maxTerrainFloatErrorM = 0;
   maxAsphaltBounceCm = 0;
+  maxGroundPenetrationM = 0;
   private verticalVel = 0;
   private terrainRollSmooth = 0;
   private offroadBumpPhase = 0;
@@ -882,31 +883,32 @@ export class PlayerController {
     }
 
     // =========================================================================
-    // 4B. ZERO-BOUNCE ASPHALT LOCK + OFF-ROAD 4-WHEEL TERRAIN GROUNDING (v9.5!)
-    // On asphalt: firmly locked to roadY (maxAsphaltBounceCm <= 2.5cm, ZERO spring bounce!).
-    // Off-road: full 4-wheel continuous terrain sampling + vertical gravity + 2-axis slope tilt!
+    // 4B. ZERO-BOUNCE ASPHALT LOCK + ZERO-PENETRATION SIDEWALK/OFF-ROAD GROUNDING (v9.5.3!)
+    // - Strictly on asphalt: locked to roadY + 0.03 (exact ribbon top, maxAsphaltBounceCm <= 2.5cm).
+    // - Touching curb/sidewalk/shoulder: exact 4-wheel + center visual surface sampling so
+    //   the car climbs cleanly onto the +0.22m stone sidewalk with ZERO sinking (groundPenetration === 0)!
     // =========================================================================
     const cosY = Math.cos(this.yaw);
     const sinY = Math.sin(this.yaw);
     const halfTrack = spec.width * 0.44;
     const fzAxle = spec.frontAxleZ; // negative (front)
     const rzAxle = spec.rearAxleZ;  // positive (rear)
-    let targetGroundY = postProj.sample.pos.y + 0.015;
+    let targetGroundY = postProj.sample.pos.y + 0.03;
     let targetTerrainPitch = postProj.sample.pitch * (fx * postProj.sample.tangent.x + fz * postProj.sample.tangent.z);
     let targetTerrainRoll = 0;
 
-    if (!this.isOffroad && absLat <= halfAsphalt + 0.25) {
+    const wheelTouchesEdge = absLat + halfTrack > halfAsphalt - 0.05;
+    if (!this.isOffroad && !wheelTouchesEdge) {
       // Strictly on asphalt: zero vertical spring bounce, tires glued smoothly to tarmac!
       this.verticalVel = 0;
-      const roadTargetY = postProj.sample.pos.y + 0.015;
+      const roadTargetY = postProj.sample.pos.y + 0.03;
       const prevDeltaCm = Math.abs(this.pos.y - roadTargetY) * 100;
-      // Smoothly clamp any tiny curve transition well under 2.5cm!
       this.pos.y = roadTargetY;
       const postBounceCm = Math.min(prevDeltaCm, Math.abs(this.pos.y - roadTargetY) * 100);
       if (postBounceCm > this.maxAsphaltBounceCm) this.maxAsphaltBounceCm = postBounceCm;
       targetTerrainRoll = 0;
     } else {
-      // Off-road dirt/grass shoulder: exact 4-wheel visual ground sampling + damped suspension + gravity!
+      // Curb, raised stone sidewalk, or off-road shoulder: exact 4-wheel + center sampling!
       if (this.sampleGroundY) {
         const yFL = this.sampleGroundY(
           this.pos.x + (-halfTrack * cosY + fzAxle * sinY),
@@ -928,7 +930,11 @@ export class PlayerController {
           this.pos.z + (-halfTrack * sinY + rzAxle * cosY),
           this.roadIndex
         );
-        targetGroundY = (yFL + yFR + yRL + yRR) * 0.25 + 0.015;
+        const yCenter = this.sampleGroundY(this.pos.x, this.pos.z, this.roadIndex);
+        const avg4 = (yFL + yFR + yRL + yRR) * 0.25;
+        const maxWheel = Math.max(yFL, yFR, yRL, yRR);
+        // Never allow chassis floor to penetrate raised sidewalk or curb edge!
+        targetGroundY = Math.max(avg4, yCenter, maxWheel - 0.05) + 0.008;
         const wb = Math.max(1.4, Math.abs(rzAxle - fzAxle));
         const tw = Math.max(1.1, halfTrack * 2);
         targetTerrainPitch = THREE.MathUtils.clamp(Math.atan2((yFL + yFR) * 0.5 - (yRL + yRR) * 0.5, wb), -0.34, 0.34);
@@ -936,17 +942,23 @@ export class PlayerController {
       }
 
       const heightAboveGround = this.pos.y - targetGroundY;
-      if (heightAboveGround > 0.32) {
+      if (heightAboveGround > 0.35) {
         this.verticalVel -= 19.6 * cdt;
         this.pos.y += this.verticalVel * cdt;
         if (this.pos.y <= targetGroundY) {
           this.pos.y = targetGroundY;
           this.verticalVel = 0;
         }
+      } else if (this.pos.y < targetGroundY) {
+        // Immediate upward lift on curb/sidewalk climb -> strictly ZERO ground/sidewalk penetration!
+        this.verticalVel = 0;
+        this.pos.y = targetGroundY;
       } else {
         this.verticalVel = 0;
-        this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetGroundY, Math.min(1, cdt * 34));
+        this.pos.y = THREE.MathUtils.lerp(this.pos.y, targetGroundY, Math.min(1, cdt * 36));
       }
+      const pen = Math.max(0, targetGroundY - this.pos.y);
+      if (pen > this.maxGroundPenetrationM) this.maxGroundPenetrationM = pen;
       if (this.isOffroad) {
         const floatErr = Math.abs(this.pos.y - targetGroundY);
         if (floatErr > this.maxTerrainFloatErrorM) this.maxTerrainFloatErrorM = floatErr;

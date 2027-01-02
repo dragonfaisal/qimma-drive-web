@@ -49,7 +49,7 @@ export class GarageShowroom3D {
   private currentConfig: VehicleCustomConfig | null = null;
 
   active = false;
-  headlightsOn = true;
+  headlightsOn = false;
   private revTimer = 0;
   private revPhase = 0;
 
@@ -66,67 +66,72 @@ export class GarageShowroom3D {
 
   constructor(private canvas: HTMLCanvasElement, envTex: THREE.Texture | null) {
     this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.15, 120);
-    this.scene.background = new THREE.Color(0x0b0f17);
-    this.scene.fog = new THREE.Fog(0x0b0f17, 18, 52);
+    this.scene.background = new THREE.Color(0x0b0f18);
+    this.scene.fog = new THREE.Fog(0x0b0f18, 18, 54);
     if (envTex) {
       this.scene.environment = envTex;
-      this.scene.environmentIntensity = 0.94;
+      // Rich RoomEnvironment PMREM reflections (1.15) so metallic paints, chrome & glass gleam authentically!
+      this.scene.environmentIntensity = 1.15;
     }
 
-    // 1. Reflective Polished Showroom Studio Floor
+    // 1. Satin Dark Automotive Studio Floor (rich dark slate contrast, ZERO white hotspot glare!)
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x121722,
-      roughness: 0.20,
-      metalness: 0.42,
-      envMapIntensity: 1.45,
+      color: 0x0b0f17,
+      roughness: 0.48,
+      metalness: 0.18,
+      envMapIntensity: 0.24,
     });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(28, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.005;
     this.scene.add(floor);
 
-    // 2. Elevated Glossy Turntable Deck + Glowing LED Perimeter Ring
+    // 2. Elevated Dark Satin Turntable Deck + Warm Gold LED Perimeter Ring
     const deckMat = new THREE.MeshStandardMaterial({
-      color: 0x19202e,
-      roughness: 0.24,
-      metalness: 0.50,
-      envMapIntensity: 1.35,
+      color: 0x121824,
+      roughness: 0.40,
+      metalness: 0.26,
+      envMapIntensity: 0.34,
     });
     const deck = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.32, 0.08, 48), deckMat);
     deck.position.y = -0.04;
     this.scene.add(deck);
 
-    const ringGeo = new THREE.RingGeometry(4.14, 4.24, 64);
+    const ringGeo = new THREE.RingGeometry(4.14, 4.23, 64);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xf5c242,
+      color: 0xe6b94c,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.80,
       side: THREE.DoubleSide,
     });
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.y = 0.004;
     this.scene.add(ring);
 
-    // Subtle overhead studio light-bar softboxes
-    const softboxMat = new THREE.MeshBasicMaterial({ color: 0xeef5ff });
+    // Balanced studio overhead softbox strips (diffused, non-blinding!)
+    const softboxMat = new THREE.MeshBasicMaterial({ color: 0x8ea6c8 });
     for (const sx of [-2.4, 2.4]) {
-      const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 7.6), softboxMat);
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 7.2), softboxMat);
       bar.rotation.x = Math.PI / 2;
-      bar.position.set(sx, 6.2, 0);
+      bar.position.set(sx, 6.4, 0);
       this.scene.add(bar);
     }
 
-    // 3. Dramatic Top & Rim Automotive Studio Lighting
-    const hemi = new THREE.HemisphereLight(0xdbe8ff, 0x141821, 0.94);
+    // 3. Balanced 3-Point Automotive Softbox Studio Lighting (v9.5.3: crisp reflections, ZERO washed-out glare!)
+    const hemi = new THREE.HemisphereLight(0xdce8ff, 0x141822, 0.72);
     this.scene.add(hemi);
 
-    const topKey = new THREE.DirectionalLight(0xfff6e8, 2.3);
-    topKey.position.set(4.5, 9.5, 5.2);
-    this.scene.add(topKey);
+    const softKey = new THREE.DirectionalLight(0xfff7ec, 1.55);
+    softKey.position.set(5.2, 8.8, 5.6);
+    this.scene.add(softKey);
 
-    const coolRim = new THREE.DirectionalLight(0x8ec5ff, 1.18);
-    coolRim.position.set(-7.5, 5.2, -6.5);
+    const softFill = new THREE.DirectionalLight(0xc2d8ff, 0.72);
+    softFill.position.set(-6.0, 4.2, 4.5);
+    this.scene.add(softFill);
+
+    const coolRim = new THREE.DirectionalLight(0x9ac8ff, 1.05);
+    coolRim.position.set(-6.8, 5.0, -6.8);
     this.scene.add(coolRim);
 
     this.scene.add(this.turntable);
@@ -319,10 +324,10 @@ export class GarageShowroom3D {
       v.spotLightL.visible = false;
     }
     if (v.volumetricGroup) v.volumetricGroup.visible = on;
-    if (v.volumetricMat) v.volumetricMat.uniforms.uOpacity.value = on ? 0.22 : 0.0;
-    if (v.lensFlareMat) v.lensFlareMat.opacity = on ? 0.72 : 0.0;
+    if (v.volumetricMat) v.volumetricMat.uniforms.uOpacity.value = on ? 0.18 : 0.0;
+    if (v.lensFlareMat) v.lensFlareMat.opacity = on ? 0.44 : 0.0;
     if (v.beamGroup) v.beamGroup.visible = on;
-    if (v.headlightPoolMat) v.headlightPoolMat.opacity = on ? 0.16 : 0.0;
+    if (v.headlightPoolMat) v.headlightPoolMat.opacity = on ? 0.13 : 0.0;
   }
 
   triggerRevPreview(): void {

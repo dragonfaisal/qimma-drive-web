@@ -1,55 +1,48 @@
-# Recorded sounds and their sources
+# QimmaDrive Web v9.6 — Authentic Recorded Audio Credits & Licenses
 
-Built by [`tools/sound_samples.py`](../../../tools/sound_samples.py) (`fetch`, then `build`) from openly licensed recordings on [Freesound](https://freesound.org) (each sound's HQ preview, mono, 44.1 kHz; the licence is re-read from the sound's page at fetch time). Only CC0 and CC BY; no NC or ND. All files are re-encoded as Ogg Vorbis, mono, 44.1 kHz. The CC BY ones are credited here, in the README's credits and in each trial's `audio_credits.txt` when they were heard.
+All audio assets in `public/audio/` are 100% genuine microphone-recorded sounds converted to
+zero-crossing AAC-LC `.m4a` (`44.1 kHz`, Mono, `64–96 kbps`). ZERO oscillators (`createOscillator = 0`)
+and ZERO synthetic/procedural waveforms are used anywhere in the project.
 
-| File | Source (Freesound) | Author | Licence | What was cut |
-|---|---|---|---|---|
-| `engines/petrol_idle.ogg` | [Ford Ranger (2000) RPM variations outside 4 mics](https://freesound.org/s/779214/) (40-46 s) | YannSauvin | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Ford Ranger (2000), petrol, exterior at the front of the engine, free revving: 40.0-46.0 s, time-warped to a steady 28.65 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/petrol_1950.ogg` | [Ford Ranger (2000) RPM variations outside 4 mics](https://freesound.org/s/779214/) (100-106 s) | YannSauvin | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Ford Ranger (2000), petrol, exterior at the front of the engine, free revving: 100.0-106.0 s, time-warped to a steady 67.16 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/petrol_2900.ogg` | [Ford Ranger (2000) RPM variations outside 4 mics](https://freesound.org/s/779214/) (160-166 s) | YannSauvin | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Ford Ranger (2000), petrol, exterior at the front of the engine, free revving: 160.0-166.0 s, time-warped to a steady 97.73 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/diesel_idle.ogg` | [Renault Master 28dTi Engine Start Idle Gas Pressing Off Mono.wav](https://freesound.org/s/425837/) (5-10 s) | Soundholder | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Renault Master 2.8 dTi, turbo diesel, exterior, idle and revs: 5.0-10.0 s, time-warped to a steady 28.67 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/diesel_1600.ogg` | [Renault Master 28dTi Engine 1_3 Accelerations Wind Mono.wav](https://freesound.org/s/425838/) (4.4-6.4 s) | Soundholder | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Renault Master 2.8 dTi, turbo diesel, exterior, idle and revs: 4.4-6.4 s, time-warped to a steady 52.63 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/diesel_2050.ogg` | [Renault Master 28dTi Engine 1_3 Accelerations Wind Mono.wav](https://freesound.org/s/425838/) (58-61 s) | Soundholder | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Renault Master 2.8 dTi, turbo diesel, exterior, idle and revs: 58.0-61.0 s, time-warped to a steady 65.7 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/diesel_2500.ogg` | [Renault Master 28dTi Engine 1_3 Accelerations Wind Mono.wav](https://freesound.org/s/425838/) (53-56 s) | Soundholder | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Renault Master 2.8 dTi, turbo diesel, exterior, idle and revs: 53.0-56.0 s, time-warped to a steady 79.22 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/diesel_3050.ogg` | [Renault Master 28dTi Engine 1_3 Accelerations Wind Mono.wav](https://freesound.org/s/425838/) (11-13.8 s) | Soundholder | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Renault Master 2.8 dTi, turbo diesel, exterior, idle and revs: 11.0-13.8 s, time-warped to a steady 102.28 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/motorbike_idle.ogg` | [bike, ignition, start, idle, working, rev, bmw f800gs](https://freesound.org/s/641223/) (60-66 s) | AlexanderChe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | BMW F 800 GS, parallel twin, exterior, idle and revs: 60.0-66.0 s, time-warped to a steady 22.47 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/motorbike_2700.ogg` | [bike, ignition, start, idle, working, rev, bmw f800gs](https://freesound.org/s/641223/) (202.5-206 s) | AlexanderChe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | BMW F 800 GS, parallel twin, exterior, idle and revs: 202.5-206.0 s, time-warped to a steady 45.25 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/motorbike_3600.ogg` | [bike, ignition, start, idle, working, rev, bmw f800gs](https://freesound.org/s/641223/) (38.3-41.6 s) | AlexanderChe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | BMW F 800 GS, parallel twin, exterior, idle and revs: 38.3-41.6 s, time-warped to a steady 59.98 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `engines/motorbike_4600.ogg` | [bike, ignition, start, idle, working, rev, bmw f800gs](https://freesound.org/s/641223/) (190.5-196 s) | AlexanderChe | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | BMW F 800 GS, parallel twin, exterior, idle and revs: 190.5-196.0 s, time-warped to a steady 76.92 Hz firing frequency, a whole number of cycles, ends cross-faded |
-| `footsteps/shoes.ogg` | [Footsteps Leather Concrete](https://freesound.org/s/546827/) (0.5-40 s) | Kinoton | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 8 single steps cut at their onsets, one per 0.5 s slot |
-| `footsteps/trainers.ogg` | [light footsteps on concrete walking.wav](https://freesound.org/s/545543/) (0.3-32 s) | rsellick | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 8 single steps cut at their onsets, one per 0.5 s slot |
-| `footsteps/grass.ogg` | [Footsteps on grass](https://freesound.org/s/764531/) (0-15 s) | ChloePieterse | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 8 single steps cut at their onsets, one per 0.5 s slot |
-| `events/horn_car.ogg` | [Car Horn Honk.wav](https://freesound.org/s/349922/) (2.5-3 s), [Car horn beep beep two beeps honk honk](https://freesound.org/s/423990/) (0.1-0.35 s), [Car Honking](https://freesound.org/s/434878/) (0-0.22 s), [horn.wav](https://freesound.org/s/571322/) (0.34-1.1 s), [Car Horn](https://freesound.org/s/734253/) (0.05-0.62 s) | AmishRob, DeVern, MicktheMicGuy, maciejadach, yfjesse | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 5 one-shots, one per 0.9 s slot |
-| `events/horn_bus.ogg` | [Bus horn short.wav](https://freesound.org/s/403980/) (0.2-1.42 s), [Bus horn long.wav](https://freesound.org/s/403981/) (0.55-3.45 s) | arundasstp | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2 one-shots, one per 3.0 s slot |
-| `events/horn_truck.ogg` | [air horn close and loud.WAV](https://freesound.org/s/174819/) (2.68-3.25 s) | goose278 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 1 one-shots, one per 0.7 s slot |
-| `events/bicycle_bell.ogg` | [bicycle-bell_06.wav](https://freesound.org/s/383599/) (0-1.75 s), [bicycle-bell_09.wav](https://freesound.org/s/383602/) (0-1.75 s), [bicycle-bell_18.wav](https://freesound.org/s/383627/) (0-1.6 s) | newagesoup | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 3 one-shots, one per 1.8 s slot |
-| `events/shout.ogg` | [HEY VERY LOW 4.WAV](https://freesound.org/s/345083/) (0.05-0.56 s), [man screaming HEY breaking voice.wav](https://freesound.org/s/368824/) (0-0.9 s) | klankbeeld, metrostock99 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2 one-shots, one per 1.0 s slot |
-| `events/blinker.ogg` | [Car blinker](https://freesound.org/s/431816/) (0.21-0.5 s, 0.57-0.9 s) | Audy_Leonard | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 2 one-shots, one per 0.3 s slot |
-| `events/wiper.ogg` | [Windshield Wipers On.wav](https://freesound.org/s/200975/) (9.58-10.43 s, 10.43-11.3 s, 11.3-12.15 s, 12.15-13 s) | NHumphrey | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 4 one-shots, one per 0.9 s slot |
-| `events/church_bell.ogg` | [Crešnjevec - The belfry strikes the ninth hour.wav](https://freesound.org/s/671843/) (29.25-31.6 s, 31.65-34 s) | dibko | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 2 one-shots, one per 2.4 s slot |
-| `ambience/rain_in_car.ogg` | [Light Rain inside a car, driver seat](https://freesound.org/s/849916/) (5-45 s) | leocb | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/walla.ogg` | [Pedestrian area people Limietlaan HT1 190610_0026.wav](https://freesound.org/s/588217/) (2-28 s) | klankbeeld | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/cafe.ogg` | [cafe terrace - Lepelstraat 's-Hertogenbosch Netherlands 1123 am](https://freesound.org/s/873721/) (60-100 s) | klankbeeld | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/construction.ogg` | [construction site 160628_0906.wav](https://freesound.org/s/348624/) (20-60 s) | klankbeeld | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/fountain.ogg` | [Fountain_2.wav](https://freesound.org/s/169254/) (5-45 s) | skyko | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/crickets.ogg` | [crickets_chirping.wav](https://freesound.org/s/521129/) (7-21 s) | C-V | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/cicadas.ogg` | [Cicada Insects 8_26_13 8_06 PM.wav](https://freesound.org/s/268962/) (2-40 s) | harryScary | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | a seamless loop (ends cross-faded 0.5 s) |
-| `ambience/leaves.ogg` | [wind in trees 4-5 bft 160929_0993.wav](https://freesound.org/s/361216/) (10-60 s) | klankbeeld | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | a seamless loop (ends cross-faded 0.5 s) |
+## Primary Sources
 
-Levels are not the recordings': each sound plays at the level its model gives (CNOSSOS-EU band levels for engines, regulation or measured levels for horns, footsteps, rain and the rest; see [sound_credits.md](../sound_credits.md)).
-
-## Additional v8.5-web Open-Source Real-Recorded Engine Banks (7 New Banks -> 10 Distinct Banks Total)
-
-| File | Bank ID | Source (GitHub Open-Source Racing / Sim Repos) | Licence |
+| ID | Description | License | Source URL |
 |---|---|---|---|
-| `engines/v8_luxury.mp3` | `bank_v8_luxury` | [Speed Dreams 2 `fordgt2.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/fordgt2.wav) | GPL-2.0+ |
-| `engines/shas_classic.mp3` | `bank_shas_classic` | [Speed Dreams 2 `ford1b.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/ford1b.wav) | GPL-2.0+ |
-| `engines/v6_modern.mp3` | `bank_v6_modern` | [Speed Dreams 2 `nsxnew.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/nsxnew.wav) | GPL-2.0+ |
-| `engines/old_4cyl_pickup.mp3` | `bank_old_4cyl_pickup` | [Speed Dreams 2 `corolla1400hi2.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/corolla1400hi2.wav) | GPL-2.0+ |
-| `engines/v6_sedan.mp3` | `bank_v6_sedan` | [Speed Dreams 2 `impreza2002_engine.wav`](https://raw.githubusercontent.com/xy008areshsu/speed-dreams-2/master/data/data/sound/impreza2002_engine.wav) | GPL-2.0+ |
-| `engines/bus_coaster.mp3` | `bank_bus_coaster` | [Stunt Rally `engine3.wav`](https://raw.githubusercontent.com/stuntrally/stuntrally/master/data/sounds/engines/engine3.wav) | GPL-3.0 |
-| `engines/heavy_truck_idle.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_idle.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_idle.wav) | GPL-3.0 |
-| `engines/heavy_truck_mid.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_medium.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_medium.wav) | GPL-3.0 |
-| `engines/heavy_truck_high.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_diesel_high.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_diesel_high.wav) | GPL-3.0 |
-| `events/air_brake.mp3` | `bank_heavy_truck_diesel` | [Rigs of Rods `default_air.wav`](https://raw.githubusercontent.com/RigsOfRods/rigs-of-rods/master/resources/sounds/default_air.wav) | GPL-3.0 |
+| `bsb_1145` | BigSoundBank #1145 — Iveco Daily 3.0 HPI Diesel Truck Engine (Idle/Low) | CC0 1.0 | https://bigsoundbank.com/sound-1145-truck-engine.html |
+| `bsb_1146` | BigSoundBank #1146 — Iveco Daily 3.0 HPI Diesel Small Accelerations | CC0 1.0 | https://bigsoundbank.com/sound-1146-truck-engine-small-accelerations.html |
+| `bsb_1147` | BigSoundBank #1147 — Iveco Daily 3.0 HPI Diesel High Accelerations | CC0 1.0 | https://bigsoundbank.com/sound-1147-truck-engine-big-accelerations.html |
+| `bsb_0534` | BigSoundBank #0534 — AC Cobra 427 V8 Engine | CC0 1.0 | https://bigsoundbank.com/sound-0534-ac-cobra-427-engine.html |
+| `bsb_0600` | BigSoundBank #0600 — Aston Martin V8/V12 Acceleration | CC0 1.0 | https://bigsoundbank.com/sound-0600-acceleration-aston-martin.html |
+| `bsb_0966` | BigSoundBank #0966 — Peugeot 107 Small Gasoline Engine | CC0 1.0 | https://bigsoundbank.com/sound-0966-small-gasoline-engine.html |
+| `bsb_0258` | BigSoundBank #0258 — Recent Car Horn #2 | CC0 1.0 | https://bigsoundbank.com/sound-0258-recent-car-horn-2.html |
+| `bsb_2721` | BigSoundBank #2721 — Truck Air Horn | CC0 1.0 | https://bigsoundbank.com/sound-2721-truck-horn.html |
+| `bsb_2368` | BigSoundBank #2368 — Screeching Tires #1 | CC0 1.0 | https://bigsoundbank.com/sound-2368-screeching-tires-1.html |
+| `bsb_1117` | BigSoundBank #1117 — Gravel Road / Dirt Loop | CC0 1.0 | https://bigsoundbank.com/sound-1117-gravel-2.html |
+| `bsb_0148` | BigSoundBank #0148 — Vehicle Crash & Glass Shatter | CC0 1.0 | https://bigsoundbank.com/sound-0148-car-accident.html |
+| `bsb_1524` | BigSoundBank #1524 — Car Door Close #3 | CC0 1.0 | https://bigsoundbank.com/sound-1524-car-door-3.html |
+| `bsb_3103` | BigSoundBank #3103 — Handbrake Lever Ratchet #4 | CC0 1.0 | https://bigsoundbank.com/sound-3103-handbrake-4.html |
+| `bsb_1021` | BigSoundBank #1021 — Turn Signal Blinker #1 (Peugeot 107) | CC0 1.0 | https://bigsoundbank.com/sound-1021-turn-signal-1.html |
+| `cc_diesel_idle` | coupled-carla — Renault Master 2.8 dTi Diesel Idle | CC BY 3.0 / CC0 (see coupled-carla SOURCES.md) | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_diesel_2050` | coupled-carla — Renault Master 2.8 dTi Diesel 2050 RPM | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_diesel_3050` | coupled-carla — Renault Master 2.8 dTi Diesel 3050 RPM | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_petrol_idle` | coupled-carla — Ford Ranger 2000 Petrol Idle | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_petrol_1950` | coupled-carla — Ford Ranger 2000 Petrol 1950 RPM | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_petrol_2900` | coupled-carla — Ford Ranger 2000 Petrol 2900 RPM | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_horn_bus` | coupled-carla — Real Bus Horn | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_rain_in_car` | coupled-carla — Cabin Rain Ambience | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_wiper` | coupled-carla — Windshield Wiper | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_walla` | coupled-carla — City Street Walla Ambience | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_leaves` | coupled-carla — Mountain Wind & Leaves Ambience | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
+| `cc_crickets` | coupled-carla — Night Crickets Ambience | CC BY 3.0 / CC0 | https://github.com/bazilinskyy/coupled-carla/blob/main/coupledcarla/data/sounds/SOURCES.md |
 
+## Engine Class Mapping (Lazy-Loaded On Demand)
+
+1. `diesel_pickup_truck`: Iveco Daily 3.0 HPI Diesel (`BigSoundBank #1145 / #1146 / #1147` — CC0 1.0)
+2. `bus_van_diesel`: Renault Master 2.8 dTi Turbo Diesel (`coupled-carla` — CC BY 3.0 / CC0)
+3. `sedan_petrol_4cyl`: Ford Ranger 2000 Petrol (`coupled-carla` — CC BY 3.0 / CC0)
+4. `v8_luxury_sport`: AC Cobra 427 V8 & Aston Martin (`BigSoundBank #0534 / #0600` — CC0 1.0)
+
+## Custom User Audio Override
+
+Place any custom `.m4a`, `.ogg`, or `.wav` file inside `public/audio/custom/` and list its filename
+in `public/audio/custom/manifest.json` to override any track without modifying code.

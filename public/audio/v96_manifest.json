@@ -1,0 +1,220 @@
+{
+  "diesel_pickup_idle": {
+    "url": "./audio/engines/diesel_pickup_idle.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.7478,
+    "durationSec": 2.828,
+    "bytes": 29950
+  },
+  "diesel_pickup_mid": {
+    "url": "./audio/engines/diesel_pickup_mid.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3662,
+    "durationSec": 2.446,
+    "bytes": 26148
+  },
+  "diesel_pickup_high": {
+    "url": "./audio/engines/diesel_pickup_high.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 1.9735,
+    "durationSec": 2.053,
+    "bytes": 22230
+  },
+  "bus_van_idle": {
+    "url": "./audio/engines/bus_van_idle.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3726,
+    "durationSec": 2.452,
+    "bytes": 26162
+  },
+  "bus_van_mid": {
+    "url": "./audio/engines/bus_van_mid.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3726,
+    "durationSec": 2.452,
+    "bytes": 26298
+  },
+  "bus_van_high": {
+    "url": "./audio/engines/bus_van_high.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3727,
+    "durationSec": 2.452,
+    "bytes": 26276
+  },
+  "sedan_petrol_idle": {
+    "url": "./audio/engines/sedan_petrol_idle.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3752,
+    "durationSec": 2.455,
+    "bytes": 26281
+  },
+  "sedan_petrol_mid": {
+    "url": "./audio/engines/sedan_petrol_mid.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3722,
+    "durationSec": 2.452,
+    "bytes": 26283
+  },
+  "sedan_petrol_high": {
+    "url": "./audio/engines/sedan_petrol_high.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.3729,
+    "durationSec": 2.453,
+    "bytes": 26287
+  },
+  "v8_sport_idle": {
+    "url": "./audio/engines/v8_sport_idle.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.1636,
+    "durationSec": 2.243,
+    "bytes": 24007
+  },
+  "v8_sport_mid": {
+    "url": "./audio/engines/v8_sport_mid.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 1.9634,
+    "durationSec": 2.043,
+    "bytes": 22050
+  },
+  "v8_sport_high": {
+    "url": "./audio/engines/v8_sport_high.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 1.773,
+    "durationSec": 1.853,
+    "bytes": 20001
+  },
+  "horn_car": {
+    "url": "./audio/events/horn_car.m4a",
+    "loop": true,
+    "loopStart": 0.0868,
+    "loopEnd": 0.4267,
+    "durationSec": 0.486,
+    "bytes": 7110
+  },
+  "horn_bus": {
+    "url": "./audio/events/horn_bus.m4a",
+    "loop": true,
+    "loopStart": 0.087,
+    "loopEnd": 0.5673,
+    "durationSec": 0.627,
+    "bytes": 8769
+  },
+  "horn_truck": {
+    "url": "./audio/events/horn_truck.m4a",
+    "loop": true,
+    "loopStart": 0.0874,
+    "loopEnd": 0.2944,
+    "durationSec": 0.354,
+    "bytes": 5741
+  },
+  "tire_screech": {
+    "url": "./audio/loops/tire_screech.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 1.0163,
+    "durationSec": 1.096,
+    "bytes": 12274
+  },
+  "gravel_offroad": {
+    "url": "./audio/loops/gravel_offroad.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 3.1326,
+    "durationSec": 3.212,
+    "bytes": 34593
+  },
+  "crash_light": {
+    "url": "./audio/events/crash_light.m4a",
+    "loop": false,
+    "durationSec": 0.28,
+    "bytes": 4638
+  },
+  "crash_medium": {
+    "url": "./audio/events/crash_medium.m4a",
+    "loop": false,
+    "durationSec": 0.55,
+    "bytes": 8019
+  },
+  "crash_heavy": {
+    "url": "./audio/events/crash_heavy.m4a",
+    "loop": false,
+    "durationSec": 0.95,
+    "bytes": 12809
+  },
+  "crash_glass": {
+    "url": "./audio/events/crash_glass.m4a",
+    "loop": false,
+    "durationSec": 0.8,
+    "bytes": 11072
+  },
+  "door_close": {
+    "url": "./audio/events/door_close.m4a",
+    "loop": false,
+    "durationSec": 0.415,
+    "bytes": 6341
+  },
+  "handbrake": {
+    "url": "./audio/events/handbrake.m4a",
+    "loop": false,
+    "durationSec": 0.52,
+    "bytes": 7754
+  },
+  "blinker": {
+    "url": "./audio/events/blinker.m4a",
+    "loop": false,
+    "durationSec": 0.22,
+    "bytes": 3552
+  },
+  "wiper": {
+    "url": "./audio/events/wiper.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 2.372,
+    "durationSec": 2.452,
+    "bytes": 21267
+  },
+  "rain_in_car": {
+    "url": "./audio/ambience/rain_in_car.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 3.9303,
+    "durationSec": 4.01,
+    "bytes": 34002
+  },
+  "walla": {
+    "url": "./audio/ambience/walla.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 3.9339,
+    "durationSec": 4.014,
+    "bytes": 34067
+  },
+  "leaves": {
+    "url": "./audio/ambience/leaves.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 3.9332,
+    "durationSec": 4.013,
+    "bytes": 33998
+  },
+  "crickets": {
+    "url": "./audio/ambience/crickets.m4a",
+    "loop": true,
+    "loopStart": 0.08,
+    "loopEnd": 3.9326,
+    "durationSec": 4.012,
+    "bytes": 34055
+  }
+}

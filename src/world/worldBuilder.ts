@@ -488,25 +488,35 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
   }
 
   /**
-   * Exact continuous visual ground elevation at any world (x, z) for 4-wheel car grounding!
-   * Transitions seamlessly: Asphalt (roadY) -> Sidewalk/Curb (+0.14m) -> Shoulder/Carved Terrain!
+   * Exact continuous visual ground elevation at any world (x, z) for 4-wheel car grounding (v9.5.3)!
+   * Matches the EXACT ribbon geometry built on EVERY chunk (urban AND mountain):
+   *   - Asphalt      [0 .. halfW]               -> roadY + 0.03
+   *   - Curb Ramp    [halfW .. halfW + 0.35]    -> roadY + 0.03 .. roadY + 0.22
+   *   - Sidewalk Top [halfW + 0.35 .. halfW + 2.85] -> roadY + 0.22 (ZERO sinking!)
+   *   - Outer Slope  [halfW + 2.85 .. halfW + 4.40] -> smooth ramp down to carved shoulder terrain
    */
   const sampleGroundHeight = (wx: number, wz: number, hintRoadIdx?: number): number => {
     const h = sampleTerrainHeight(wx, wz, hintRoadIdx);
     const halfW = h.roadW * 0.5;
-    if (h.dist <= halfW + 0.15) {
-      return h.roadY;
+    const asphaltY = h.roadY + 0.03;
+    const sidewalkY = h.roadY + 0.22;
+
+    if (h.dist <= halfW) {
+      return asphaltY;
     }
-    if (h.isUrban && h.dist <= halfW + 3.25) {
-      // Raised Yemeni sidewalk curb (+0.15m) with smooth curb ramp
-      const rampIn = THREE.MathUtils.smoothstep(h.dist, halfW + 0.15, halfW + 0.45);
-      const rampOut = 1.0 - THREE.MathUtils.smoothstep(h.dist, halfW + 2.85, halfW + 3.25);
-      const curbLift = 0.15 * rampIn * rampOut;
-      return THREE.MathUtils.lerp(h.y, h.roadY + curbLift, Math.max(0, rampOut));
+    if (h.dist <= halfW + 0.35) {
+      const t = (h.dist - halfW) / 0.35;
+      return THREE.MathUtils.lerp(asphaltY, sidewalkY, t);
     }
-    // Smooth shoulder transition from asphalt edge right onto the actual carved terrain surface!
-    const blend = THREE.MathUtils.smoothstep(h.dist, halfW + 0.15, halfW + 1.85);
-    return THREE.MathUtils.lerp(h.roadY, h.y, blend);
+    if (h.dist <= halfW + 2.85) {
+      return sidewalkY;
+    }
+    const safeTerrainY = Math.max(h.y, h.roadY - 0.35);
+    if (h.dist <= halfW + 4.4) {
+      const t = THREE.MathUtils.smoothstep(h.dist, halfW + 2.85, halfW + 4.4);
+      return THREE.MathUtils.lerp(sidewalkY, safeTerrainY, t);
+    }
+    return Math.max(h.y, h.roadY - 0.45);
   };
 
   // =========================================================================
