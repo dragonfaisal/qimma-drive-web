@@ -16,27 +16,21 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
   dedup,
+  draco,
   flatten,
   join,
-  meshopt,
   prune,
-  simplify,
   textureCompress,
   transformMesh,
-  weld,
 } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import draco3d from 'draco3dgltf';
 import sharp from 'sharp';
-
-await MeshoptDecoder.ready;
-await MeshoptEncoder.ready;
-await MeshoptSimplifier.ready;
 
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({
-    'meshopt.decoder': MeshoptDecoder,
-    'meshopt.encoder': MeshoptEncoder,
+    'draco3d.decoder': await draco3d.createDecoderModule(),
+    'draco3d.encoder': await draco3d.createEncoderModule(),
   });
 
 const RAW_DIR = path.resolve('tmp_raw_cars/processed_tmp');
@@ -57,6 +51,12 @@ const TARGET_LENGTH_M = {
   elantra_2026: 4.68,
   i10_aura: 4.02,
   maybach_2022: 5.38,
+  // 5 new Drive cardo vehicles!
+  hiace_1982: 4.78,
+  hiace_2005: 5.05,
+  isuzu_dmax_4x4: 5.28,
+  toyota_hilux_classic: 5.18,
+  toyota_prado_2025: 4.92,
 };
 
 function countTris(doc) {
@@ -416,52 +416,64 @@ async function processFile(slug, rawPath, outPath, isLod) {
     }
   }
 
-  // Enforce strict triangle caps (<= 54K player, <= 17.5K LOD)
-  const capTris = isLod ? 17500 : 54500;
-  const curTris = countTris(doc);
-  if (curTris > capTris) {
-    const target = isLod ? 15800 : 47500;
-    const ratio = Math.max(0.05, target / curTris);
-    await doc.transform(
-      weld({ tolerance: 0.001 }),
-      simplify({ simplifier: MeshoptSimplifier, ratio, error: isLod ? 0.02 : 0.014, lockBorder: false }),
-      prune()
-    );
-  }
-
-  // Compress textures to WebP + geometry to Meshopt
+  // Compress textures to WebP (1024px player / 512px LOD) + Draco geometry compression (--simplify false!)
   if (doc.getRoot().listTextures().length > 0) {
     await doc.transform(
       textureCompress({
         encoder: sharp,
         targetFormat: 'webp',
         resize: isLod ? [512, 512] : [1024, 1024],
-        quality: 82,
+        quality: 84,
       })
     );
   }
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune());
+  await doc.transform(
+    draco({
+      method: 'edgebreaker',
+      encodeSpeed: 5,
+      decodeSpeed: 5,
+      quantizePosition: 14,
+      quantizeNormal: 10,
+      quantizeTexcoord: 12,
+      quantizeColor: 8,
+    }),
+    prune()
+  );
   await io.write(outPath, doc);
 
   // Strict Read-Back Metric Validation!
   const vdoc = await io.read(outPath);
   const vb = computeDocWorldBounds(vdoc);
-  const vw = (vb.mx[0] - vb.mn[0]).toFixed(2);
-  const vh = (vb.mx[1] - vb.mn[1]).toFixed(2);
-  const vl = (vb.mx[2] - vb.mn[2]).toFixed(2);
-  const vminY = vb.mn[1].toFixed(3);
-  const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
+  const vw = Number((vb.mx[0] - vb.mn[0]).toFixed(2));
+  const vh = Number((vb.mx[1] - vb.mn[1]).toFixed(2));
+  const vl = Number((vb.mx[2] - vb.mn[2]).toFixed(2));
+  const vminY = Number(vb.mn[1].toFixed(3));
+  const tris = countTris(vdoc);
+  const prims = countPrimitives(vdoc);
+  const skins = vdoc.getRoot().listSkins().length;
+  const kb = Number((fs.statSync(outPath).size / 1024).toFixed(1));
   console.log(
-    `  [OK] ${path.basename(outPath).padEnd(22)} | W=${vw} H=${vh} L=${vl} minY=${vminY} | prims=${String(countPrimitives(vdoc)).padStart(2)} | tris=${String(countTris(vdoc)).padStart(5)} | ${kb.padStart(6)} KB`
+    `  [OK DRACO] ${path.basename(outPath).padEnd(26)} | W=${vw.toFixed(2)} H=${vh.toFixed(2)} L=${vl.toFixed(2)} minY=${vminY.toFixed(3)} | prims=${String(prims).padStart(2)} | tris=${String(tris).padStart(5)} | skins=${skins} | ${kb.toFixed(1).padStart(6)} KB`
   );
+  return { file: path.basename(outPath), slug, isLod, width: vw, height: vh, length: vl, minY: vminY, prims, tris, skins, kb };
 }
 
 const rawFiles = fs.readdirSync(RAW_DIR).filter((f) => f.endsWith('_raw.glb')).sort();
-console.log(`Metric-normalizing & consolidating ${rawFiles.length} Sketchfab GLBs...`);
+console.log(`Metric-normalizing & Draco-compressing ${rawFiles.length} vehicle GLBs...`);
+const manifestEntries = [];
 for (const rf of rawFiles) {
   const isLod = rf.endsWith('_lod_raw.glb');
   const slug = isLod ? rf.replace('_lod_raw.glb', '') : rf.replace('_raw.glb', '');
+  if (slug === 'hilux_2026') {
+    console.log(`  [SKIP -> rebuild_hilux_clean.mjs] ${rf}`);
+    continue;
+  }
   const outName = isLod ? `${slug}_lod.glb` : `${slug}.glb`;
-  await processFile(slug, path.join(RAW_DIR, rf), path.join(OUT_DIR, outName), isLod);
+  const entry = await processFile(slug, path.join(RAW_DIR, rf), path.join(OUT_DIR, outName), isLod);
+  manifestEntries.push(entry);
 }
-console.log('ALL 26 SKETCHFAB GLBs METRIC-NORMALIZED & VALIDATED!');
+fs.writeFileSync(
+  path.join(OUT_DIR, 'manifest.json'),
+  JSON.stringify({ version: 'v9.5.2-draco', compression: 'draco', count: manifestEntries.length, entries: manifestEntries }, null, 2)
+);
+console.log(`ALL ${manifestEntries.length} GLBs METRIC-NORMALIZED & DRACO-COMPRESSED!`);

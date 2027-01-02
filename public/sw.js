@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v9.5.1';
-const ASSETS_CACHE = 'qimmadrive-assets-v9.5.1';
+const SHELL_CACHE = 'qimmadrive-shell-v9.5.2';
+const ASSETS_CACHE = 'qimmadrive-assets-v9.5.2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -11,6 +11,9 @@ self.addEventListener('install', (event) => {
           './',
           './manifest.webmanifest',
           './icon.svg',
+          './draco/draco_decoder.wasm',
+          './draco/draco_wasm_wrapper.js',
+          './draco/draco_decoder.js',
           './data/ibb_badan_dalal_route.json',
           './models/sketchfab/manifest.json',
           './models/sketchfab/fortuner_2021.glb',

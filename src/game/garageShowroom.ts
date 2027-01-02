@@ -17,6 +17,8 @@ import {
 export interface ShowroomScreenMetrics {
   kind: VehicleKind;
   nameAr: string;
+  glbFile: string;
+  triangleCount: number;
   lengthM: number;
   widthM: number;
   heightM: number;
@@ -387,9 +389,25 @@ export class GarageShowroom3D {
     const heightPx = Math.max(0, maxSy - minSy);
     const widthPx = Math.max(0, maxSx - minSx);
 
+    let triangleCount = 0;
+    v.modelSlot.traverse((obj) => {
+      if ((obj.name || '').startsWith('Acc_')) return;
+      if ((obj as THREE.Mesh).isMesh) {
+        const g = (obj as THREE.Mesh).geometry;
+        if (!g) return;
+        const idx = g.index;
+        const pos = g.getAttribute('position');
+        triangleCount += idx ? Math.floor(idx.count / 3) : pos ? Math.floor(pos.count / 3) : 0;
+      }
+    });
+    const rawFile = v.realGlbFile || '';
+    const glbFile = rawFile.includes('/') ? rawFile.split('/').pop() || rawFile : rawFile;
+
     return {
       kind: v.kind,
       nameAr: v.spec.nameAr,
+      glbFile,
+      triangleCount,
       lengthM: Number(size.z.toFixed(3)),
       widthM: Number(size.x.toFixed(3)),
       heightM: Number(size.y.toFixed(3)),

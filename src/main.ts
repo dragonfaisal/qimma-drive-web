@@ -10,9 +10,11 @@ import {
   BuiltVehicle,
   createVehicleInstance,
   FLAGSHIP_REAL_VEHICLES,
+  GarageFilterGroup,
   getCatalogByCategory,
   getGarageFilterGroup,
   getLoadedVehicleModels,
+  getRealGlbFileForKind,
   isSketchfabVehicle,
   preloadAllRealVehicles,
   preloadCoreVehicle,
@@ -298,7 +300,7 @@ const srCustomPanel = document.getElementById('sr-custom-panel')!;
 const srStatsPanel = document.getElementById('sr-stats-panel')!;
 const hudLayerEl = document.getElementById('hud')!;
 
-let activeGarageCat: 'all' | '4x4' | 'sedan' = 'all';
+let activeGarageCat: 'all' | '4x4' | 'van' | 'sedan' = 'all';
 
 function setShowroomCustomPanelOpen(open: boolean): void {
   srCustomPanel.classList.toggle('hidden', !open);
@@ -463,7 +465,7 @@ srCloseStats.addEventListener('click', () => setShowroomStatsPanelOpen(false));
 for (const tab of garageTabBtns) {
   tab.addEventListener('click', () => {
     const val = tab.dataset.cat || 'all';
-    activeGarageCat = val === '4x4' ? '4x4' : val === 'sedan' ? 'sedan' : 'all';
+    activeGarageCat = val === '4x4' ? '4x4' : val === 'van' ? 'van' : val === 'sedan' ? 'sedan' : 'all';
     for (const t of garageTabBtns) t.classList.toggle('is-active', t === tab);
     renderShowroomStrip();
   });
@@ -1163,7 +1165,7 @@ declare global {
         torqueRating: number;
         driftRating: number;
       }>;
-      getGarageCatalogList: () => Array<{ id: VehicleKind; nameAr: string; group: '4x4' | 'sedan' }>;
+      getGarageCatalogList: () => Array<{ id: VehicleKind; nameAr: string; glbFile: string; group: GarageFilterGroup }>;
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
       getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
       unlockAudio: () => void;
@@ -1475,11 +1477,16 @@ window.__QIMMA__ = {
       driftRating: c.physics.driftRating,
     })),
   getGarageCatalogList: () =>
-    UNIQUE_GARAGE_CATALOG.map((c) => ({
-      id: c.id,
-      nameAr: c.nameAr,
-      group: getGarageFilterGroup(c.id),
-    })),
+    UNIQUE_GARAGE_CATALOG.map((c) => {
+      const p = getRealGlbFileForKind(c.id) || '';
+      const glbFile = p.includes('/') ? p.split('/').pop() || p : p;
+      return {
+        id: c.id,
+        nameAr: c.nameAr,
+        glbFile,
+        group: getGarageFilterGroup(c.id),
+      };
+    }),
   testWheelSteering: () => {
     const v = player.vehicle;
     v.setWheelTransform(1.2, 0.36);

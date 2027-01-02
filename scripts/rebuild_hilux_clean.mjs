@@ -10,28 +10,25 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
   dedup,
+  draco,
   flatten,
   join,
-  meshopt,
   normals,
   prune,
   simplify,
-  textureCompress,
   transformMesh,
   weld,
 } from '@gltf-transform/functions';
-import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import sharp from 'sharp';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import draco3d from 'draco3dgltf';
 
-await MeshoptDecoder.ready;
-await MeshoptEncoder.ready;
 await MeshoptSimplifier.ready;
 
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({
-    'meshopt.decoder': MeshoptDecoder,
-    'meshopt.encoder': MeshoptEncoder,
+    'draco3d.decoder': await draco3d.createDecoderModule(),
+    'draco3d.encoder': await draco3d.createEncoderModule(),
   });
 
 const SRC = path.resolve('tmp_raw_cars/02_9743da567da24663a92c33619fe06746/9743da567da24663a92c33619fe06746.glb');
@@ -218,7 +215,18 @@ async function buildVariant(outPath, isLod) {
   const gMat = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -(b3.mn[0] + b3.mx[0]) * 0.5, -b3.mn[1], -(b3.mn[2] + b3.mx[2]) * 0.5, 1];
   for (const m of doc.getRoot().listMeshes()) transformMesh(m, gMat);
 
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'medium' }), prune());
+  await doc.transform(
+    draco({
+      method: 'edgebreaker',
+      encodeSpeed: 5,
+      decodeSpeed: 5,
+      quantizePosition: 14,
+      quantizeNormal: 10,
+      quantizeTexcoord: 12,
+      quantizeColor: 8,
+    }),
+    prune()
+  );
   await io.write(outPath, doc);
 
   const vdoc = await io.read(outPath);
