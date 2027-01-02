@@ -1637,13 +1637,17 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     streamAccum = 0;
 
     const currentCid = Math.max(0, Math.min(CHUNK_COUNT - 1, Math.floor(playerS / CHUNK_LEN)));
+    const localS = playerS - currentCid * CHUNK_LEN;
+    const wanted = new Set<number>([currentCid]);
+    if (currentCid > 0 && localS < 260) wanted.add(currentCid - 1);
+    if (currentCid < CHUNK_COUNT - 1 && CHUNK_LEN - localS < 380) wanted.add(currentCid + 1);
 
-    for (let cid = currentCid - 1; cid <= currentCid + 1; cid++) {
+    for (const cid of wanted) {
       requestChunk(cid);
     }
 
     for (const cid of [...loadedChunks.keys()]) {
-      if (Math.abs(cid - currentCid) > 1) {
+      if (!wanted.has(cid)) {
         disposeChunk(cid);
       }
     }
