@@ -327,6 +327,45 @@ export class VehicleEffectsManager {
     }
   }
 
+  /** Realistic water spray mist plumes billowing behind moving tires in Rain mode (0 extra draw calls!) */
+  emitRainSpray(
+    dt: number,
+    leftWheelPos: THREE.Vector3,
+    rightWheelPos: THREE.Vector3,
+    velYaw: number,
+    speedMs: number,
+    intensity = 1.0
+  ): void {
+    if (speedMs < 3.0) return;
+    const rate = THREE.MathUtils.clamp(speedMs * 1.15 * intensity, 4, 24);
+    this.tireSmokeAccum += dt * rate;
+    while (this.tireSmokeAccum >= 1.0) {
+      this.tireSmokeAccum -= 1.0;
+      const backX = Math.sin(velYaw);
+      const backZ = Math.cos(velYaw);
+      for (const wp of [leftWheelPos, rightWheelPos]) {
+        const p = this.tireSmokePool[this.tireSmokeCursor];
+        this.tireSmokeCursor = (this.tireSmokeCursor + 1) % this.MAX_TIRE_SMOKE;
+        p.active = true;
+        p.age = 0;
+        p.maxAge = 0.42 + Math.random() * 0.24;
+        p.pos.set(
+          wp.x + backX * 0.45 + (Math.random() - 0.5) * 0.24,
+          wp.y + 0.22 + Math.random() * 0.14,
+          wp.z + backZ * 0.45 + (Math.random() - 0.5) * 0.24
+        );
+        p.vel.set(
+          backX * (2.6 + speedMs * 0.18) + (Math.random() - 0.5) * 1.2,
+          1.15 + Math.random() * 0.95,
+          backZ * (2.6 + speedMs * 0.18) + (Math.random() - 0.5) * 1.2
+        );
+        p.startScale = 0.45 * intensity;
+        p.endScale = 1.75 * intensity;
+        p.rotZ = Math.random() * Math.PI * 2;
+      }
+    }
+  }
+
   emitSparks(contactPos: THREE.Vector3, impactStrength: number): void {
     const count = Math.round(12 + THREE.MathUtils.clamp(impactStrength, 0, 1) * 16);
     for (let i = 0; i < count; i++) {

@@ -1,107 +1,196 @@
 {
-  "totalLength": 10467.56,
-  "chunkLength": 1050.0,
-  "chunkCount": 10,
+  "chunkLen": 1200.0,
+  "chunkCount": 27,
+  "totalLengthM": 31443.1,
   "chunks": [
     {
       "id": 0,
-      "url": "chunks/chunk_0.json",
       "sStart": 0.0,
-      "sEnd": 1050.0,
-      "buildings": 41,
-      "landmarks": 1,
-      "fuels": 0,
-      "bytes": 5438
+      "sEnd": 1200.0,
+      "buildings": 70,
+      "landmarks": 2
     },
     {
       "id": 1,
-      "url": "chunks/chunk_1.json",
-      "sStart": 1050.0,
-      "sEnd": 2100.0,
-      "buildings": 50,
-      "landmarks": 2,
-      "fuels": 1,
-      "bytes": 6620
+      "sStart": 1200.0,
+      "sEnd": 2400.0,
+      "buildings": 80,
+      "landmarks": 2
     },
     {
       "id": 2,
-      "url": "chunks/chunk_2.json",
-      "sStart": 2100.0,
-      "sEnd": 3150.0,
-      "buildings": 37,
-      "landmarks": 2,
-      "fuels": 0,
-      "bytes": 4850
+      "sStart": 2400.0,
+      "sEnd": 3600.0,
+      "buildings": 48,
+      "landmarks": 1
     },
     {
       "id": 3,
-      "url": "chunks/chunk_3.json",
-      "sStart": 3150.0,
-      "sEnd": 4200.0,
-      "buildings": 21,
-      "landmarks": 0,
-      "fuels": 0,
-      "bytes": 2263
+      "sStart": 3600.0,
+      "sEnd": 4800.0,
+      "buildings": 17,
+      "landmarks": 1
     },
     {
       "id": 4,
-      "url": "chunks/chunk_4.json",
-      "sStart": 4200.0,
-      "sEnd": 5250.0,
-      "buildings": 23,
-      "landmarks": 1,
-      "fuels": 0,
-      "bytes": 2884
+      "sStart": 4800.0,
+      "sEnd": 6000.0,
+      "buildings": 29,
+      "landmarks": 0
     },
     {
       "id": 5,
-      "url": "chunks/chunk_5.json",
-      "sStart": 5250.0,
-      "sEnd": 6300.0,
-      "buildings": 16,
-      "landmarks": 0,
-      "fuels": 0,
-      "bytes": 1790
+      "sStart": 6000.0,
+      "sEnd": 7200.0,
+      "buildings": 27,
+      "landmarks": 0
     },
     {
       "id": 6,
-      "url": "chunks/chunk_6.json",
-      "sStart": 6300.0,
-      "sEnd": 7350.0,
-      "buildings": 13,
-      "landmarks": 1,
-      "fuels": 1,
-      "bytes": 1933
+      "sStart": 7200.0,
+      "sEnd": 8400.0,
+      "buildings": 22,
+      "landmarks": 1
     },
     {
       "id": 7,
-      "url": "chunks/chunk_7.json",
-      "sStart": 7350.0,
-      "sEnd": 8400.0,
-      "buildings": 21,
-      "landmarks": 0,
-      "fuels": 0,
-      "bytes": 2306
+      "sStart": 8400.0,
+      "sEnd": 9600.0,
+      "buildings": 24,
+      "landmarks": 0
     },
     {
       "id": 8,
-      "url": "chunks/chunk_8.json",
-      "sStart": 8400.0,
-      "sEnd": 9450.0,
-      "buildings": 27,
-      "landmarks": 0,
-      "fuels": 0,
-      "bytes": 2926
+      "sStart": 9600.0,
+      "sEnd": 10800.0,
+      "buildings": 48,
+      "landmarks": 1
     },
     {
       "id": 9,
-      "url": "chunks/chunk_9.json",
-      "sStart": 9450.0,
-      "sEnd": 10467.56,
+      "sStart": 10800.0,
+      "sEnd": 12000.0,
+      "buildings": 29,
+      "landmarks": 0
+    },
+    {
+      "id": 10,
+      "sStart": 12000.0,
+      "sEnd": 13200.0,
+      "buildings": 16,
+      "landmarks": 0
+    },
+    {
+      "id": 11,
+      "sStart": 13200.0,
+      "sEnd": 14400.0,
+      "buildings": 19,
+      "landmarks": 0
+    },
+    {
+      "id": 12,
+      "sStart": 14400.0,
+      "sEnd": 15600.0,
+      "buildings": 23,
+      "landmarks": 0
+    },
+    {
+      "id": 13,
+      "sStart": 15600.0,
+      "sEnd": 16800.0,
+      "buildings": 44,
+      "landmarks": 1
+    },
+    {
+      "id": 14,
+      "sStart": 16800.0,
+      "sEnd": 18000.0,
+      "buildings": 22,
+      "landmarks": 1
+    },
+    {
+      "id": 15,
+      "sStart": 18000.0,
+      "sEnd": 19200.0,
+      "buildings": 16,
+      "landmarks": 0
+    },
+    {
+      "id": 16,
+      "sStart": 19200.0,
+      "sEnd": 20400.0,
+      "buildings": 21,
+      "landmarks": 0
+    },
+    {
+      "id": 17,
+      "sStart": 20400.0,
+      "sEnd": 21600.0,
+      "buildings": 19,
+      "landmarks": 0
+    },
+    {
+      "id": 18,
+      "sStart": 21600.0,
+      "sEnd": 22800.0,
       "buildings": 25,
-      "landmarks": 2,
-      "fuels": 0,
-      "bytes": 3454
+      "landmarks": 0
+    },
+    {
+      "id": 19,
+      "sStart": 22800.0,
+      "sEnd": 24000.0,
+      "buildings": 43,
+      "landmarks": 1
+    },
+    {
+      "id": 20,
+      "sStart": 24000.0,
+      "sEnd": 25200.0,
+      "buildings": 20,
+      "landmarks": 0
+    },
+    {
+      "id": 21,
+      "sStart": 25200.0,
+      "sEnd": 26400.0,
+      "buildings": 23,
+      "landmarks": 3
+    },
+    {
+      "id": 22,
+      "sStart": 26400.0,
+      "sEnd": 27600.0,
+      "buildings": 16,
+      "landmarks": 0
+    },
+    {
+      "id": 23,
+      "sStart": 27600.0,
+      "sEnd": 28800.0,
+      "buildings": 29,
+      "landmarks": 0
+    },
+    {
+      "id": 24,
+      "sStart": 28800.0,
+      "sEnd": 30000.0,
+      "buildings": 25,
+      "landmarks": 0
+    },
+    {
+      "id": 25,
+      "sStart": 30000.0,
+      "sEnd": 31200.0,
+      "buildings": 45,
+      "landmarks": 4
+    },
+    {
+      "id": 26,
+      "sStart": 31200.0,
+      "sEnd": 31443.1,
+      "buildings": 14,
+      "landmarks": 2
     }
   ]
 }

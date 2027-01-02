@@ -10,8 +10,10 @@ import {
   BuiltVehicle,
   CATEGORY_LABELS_AR,
   createVehicleInstance,
+  FLAGSHIP_REAL_VEHICLES,
   getCatalogByCategory,
   getLoadedVehicleModels,
+  preloadAllRealVehicles,
   preloadCoreVehicle,
   preloadTrafficVehicles,
   setVehicleContactShadowTexture,
@@ -102,7 +104,7 @@ try {
   // Graceful fallback if PMREM unsupported on a rare legacy GPU
 }
 
-// 1. Build Smooth CatmullRomCurve3 Corridor & Progressive Chunk Streamer (Unchanged stable v4 world!)
+// 1. Build Real OSM + DEM Corridor & Progressive 27-Chunk Streamer (Ibb -> Ba'dan -> Dalal -> Al-Kharashbah!)
 const corridor = new Corridor();
 const world = buildYemeniWorld(corridor, maxAniso);
 scene.add(world.root);
@@ -110,7 +112,7 @@ scene.add(world.root);
 // Share soft contact shadow WebP texture with all vehicles
 setVehicleContactShadowTexture(world.materials.contactShadowTex);
 
-// 2. Fast-Start Core: pre-warm default Shas + custom GLB manifest check
+// 2. Fast-Start Core: pre-warm default Shas + real CC0 GLBs + custom GLB manifest
 preloadCoreVehicle().finally(() => {
   preloadTrafficVehicles();
 });
@@ -130,10 +132,12 @@ const effects = new VehicleEffectsManager();
 scene.add(effects.root);
 player.attachEffects(effects);
 player.attachSolidColliders(world.getNearbySolidBoxes);
+player.attachGroundSampler(world.sampleGroundHeight);
 
 const weather = new WeatherSystem(scene);
 const traffic = new TrafficAndEvents(corridor, world.materials.contactShadowTex);
 scene.add(traffic.root);
+player.attachSubstepTrafficCollider(() => traffic.resolvePlayerTrafficCollisions(player));
 
 // 3. Real CC0 Audio Engine (ZERO OscillatorNode!)
 const audio = new RealAudioEngine();
@@ -340,6 +344,72 @@ for (const tab of garageTabBtns) {
 }
 
 // =========================================================================
+// QUICK REGION TELEPORT MODAL (📍 الخريطة — 9 REAL OSM+DEM STATIONS!)
+// =========================================================================
+const btnMap = document.getElementById('btn-map') as HTMLButtonElement;
+const mapModal = document.getElementById('map-modal')!;
+const mapGrid = document.getElementById('map-grid')!;
+const mapRouteSummary = document.getElementById('map-route-summary')!;
+
+function teleportToCheckpoint(idx: number): void {
+  const clamped = Math.max(0, Math.min(corridor.checkpoints.length - 1, idx));
+  const cp = corridor.checkpoints[clamped];
+  if (!cp) return;
+  player.resetToIndex(cp.roadIndex);
+  // Immediately kick chunk streaming for the destination so chunks load right away!
+  const targetS = cp.s ?? player.lastProjection.sample.s;
+  world.updateStreaming(player.pos, targetS, camera, 0.25, weather.lampLightEnergy);
+  showCornerToast(`📍 ${cp.shortAr || cp.labelAr}`);
+}
+
+function renderMapStations(): void {
+  const totalKm = (corridor.totalLengthM / 1000).toFixed(1);
+  mapRouteSummary.textContent = `مسار OSM + DEM الحقيقي (${totalKm} كم • ${corridor.checkpoints.length} محطات): شارع الثلاثين إب ← بعدان ← الميدان ← حيسان ← دلال ← الخرشبة`;
+  mapGrid.innerHTML = '';
+  const curS = player.lastProjection.sample.s;
+
+  corridor.checkpoints.forEach((cp, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'map-station-card';
+    const cpS = cp.s ?? 0;
+    const isNear = Math.abs(curS - cpS) < 900;
+    if (isNear) btn.classList.add('is-current');
+    const kmStr = (cpS / 1000).toFixed(1);
+    const elevStr = cp.elevM ? `${Math.round(cp.elevM)} م` : '';
+    const isUrban = cp.zoneClass === 'urban_souq';
+    const badgeHtml = isUrban
+      ? '<span class="map-badge map-badge-urban">🏙️ إنارة مدينة/سوق</span>'
+      : '<span class="map-badge map-badge-dark">⛰️ جبلي مظلم ليلًا</span>';
+
+    btn.innerHTML = `
+      <div class="map-st-head">
+        <span class="map-st-num">#${idx + 1}</span>
+        ${badgeHtml}
+      </div>
+      <div class="map-st-title">${cp.labelAr}</div>
+      <div class="map-st-meta">
+        <span>🛣️ كم ${kmStr}</span>
+        <span>${elevStr ? '⛰️ ' + elevStr : ''}</span>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      teleportToCheckpoint(idx);
+      mapModal.classList.add('hidden');
+    });
+    mapGrid.appendChild(btn);
+  });
+}
+
+btnMap.addEventListener('click', () => {
+  audio.unlock();
+  renderMapStations();
+  mapModal.classList.remove('hidden');
+});
+document.getElementById('map-close')!.addEventListener('click', () => mapModal.classList.add('hidden'));
+
+// =========================================================================
 // HUD, WEATHER, MULTI-TOUCH & MULTIPLAYER WIRING
 // =========================================================================
 const btnWeather = document.getElementById('btn-weather') as HTMLButtonElement;
@@ -361,9 +431,10 @@ const syncBeamButton = () => {
 
 const setWeatherState = (id: WeatherId) => {
   btnWeather.textContent = weather.apply(id, world, player);
+  player.setRainMode(id === 'rain');
   audio.setWeather(id);
-  scene.environmentIntensity = id === 'night' ? 0.22 : id === 'rain' ? 0.36 : id === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = id === 'night' ? 1.02 : id === 'rain' ? 1.00 : 1.04;
+  scene.environmentIntensity = id === 'night' ? 0.20 : id === 'rain' ? 0.56 : id === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = id === 'night' ? 1.02 : id === 'rain' ? 1.04 : 1.04;
   syncBeamButton();
 };
 setWeatherState('sunset');
@@ -573,17 +644,18 @@ const doToggleMute = () => {
 const doCycleWeather = () => {
   audio.unlock();
   btnWeather.textContent = weather.cycle(world, player);
+  player.setRainMode(weather.current === 'rain');
   audio.setWeather(weather.current);
   scene.environmentIntensity =
-    weather.current === 'night' ? 0.22 : weather.current === 'rain' ? 0.36 : weather.current === 'morning' ? 0.62 : 0.50;
-  renderer.toneMappingExposure = weather.current === 'night' ? 1.02 : weather.current === 'rain' ? 1.00 : 1.04;
+    weather.current === 'night' ? 0.20 : weather.current === 'rain' ? 0.56 : weather.current === 'morning' ? 0.62 : 0.50;
+  renderer.toneMappingExposure = weather.current === 'night' ? 1.02 : weather.current === 'rain' ? 1.04 : 1.04;
   syncBeamButton();
 };
 const doToggleBeam = () => {
   audio.unlock();
   const isHigh = player.toggleHighBeam();
   syncBeamButton();
-  showCornerToast(isHigh ? '🔦 نور عالي (LED 95م)' : '💡 نور واطي (50م)');
+  showCornerToast(isHigh ? '🔦 نور عالي (LED 115م)' : '💡 نور واطي (65م)');
 };
 
 controls.onCameraShortcut = doCycleCamera;
@@ -702,9 +774,9 @@ function drawMinimap(): void {
 }
 
 // =========================================================================
-// 34-VEHICLE SHOWCASE LINEUP & AUTOMATED BOUNDING-BOX / UNIQUENESS AUDIT (v5)
+// 34-VEHICLE SHOWCASE LINEUP & AUTOMATED BOUNDING-BOX / UNIQUENESS AUDIT (v5-v9)
 // =========================================================================
-type LineupMode = 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'rear' | 'front6';
+type LineupMode = 'cat1' | 'cat2' | 'cat3' | 'cat4' | 'rear' | 'front6' | 'real_v9';
 
 let lineupActive = false;
 let lineupDirty = false;
@@ -765,7 +837,15 @@ function populateLineupMode(mode: LineupMode): void {
   let camLook: [number, number, number] = [0, 521.1, 0.2];
   let fov = 40;
 
-  if (mode === 'cat1') {
+  if (mode === 'real_v9') {
+    kinds = FLAGSHIP_REAL_VEHICLES; // 10 Real Community CC0 Sculpted 3D GLBs (2 rows of 5)!
+    cols = 5;
+    xStep = 5.1;
+    zStep = 8.4;
+    camPos = [0, 527.4, 24.8];
+    camLook = [0, 521.0, 0.3];
+    fov = 42;
+  } else if (mode === 'cat1') {
     kinds = getCatalogByCategory(1).map((v) => v.id); // 12 Pickups/SUVs (2 rows of 6)
     cols = 6;
     xStep = 4.15;
@@ -863,14 +943,18 @@ declare global {
       setPlayerVehicle: (kind: VehicleKind) => void;
       toggleSpecial: () => boolean;
       teleportCheckpoint: (idx: number) => void;
+      getCheckpoints: () => Corridor['checkpoints'];
       teleportToRepairStation: () => void;
       setSpeedKmh: (kmh: number) => void;
+      stepPhysics: (frames: number, input?: { throttle?: number; brake?: number; steer?: number; handbrake?: boolean }) => void;
+      triggerTestImpact: (impactKmh: number) => void;
       repairNow: () => boolean;
       spawnDemoFriend: () => void;
       placeTrafficAhead: (meters?: number) => void;
       placeBotBehindPlayer: (meters?: number) => void;
       stageLiveTrafficShowcase: () => void;
       showVehiclesLineup: (mode?: LineupMode) => void;
+      showRealModelsShowcase: () => Promise<number>;
       hideVehiclesLineup: () => void;
       auditAllVehicles: () => VehicleAuditResult[];
       auditCatalogUniqueness: () => {
@@ -988,6 +1072,19 @@ window.__QIMMA__ = {
       rendererContext: contextLabel,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
       playerGlbLoaded: v.glbLoaded,
+      playerIsRealGlb: Boolean(v.isRealGlb),
+      playerRealGlbFile: v.realGlbFile ?? null,
+      maxTerrainFloatErrorM: Number(player.maxTerrainFloatErrorM.toFixed(4)),
+      frontDamage: Number(player.frontDamage.toFixed(3)),
+      rearDamage: Number(player.rearDamage.toFixed(3)),
+      sideDamage: Number(player.sideDamage.toFixed(3)),
+      brokenHeadlightSide: player.brokenHeadlightSide,
+      lastCrashTier: audio.lastCrashTier,
+      totalRouteKm: Number((corridor.totalLengthM / 1000).toFixed(2)),
+      totalChunks: st.totalChunks,
+      checkpointCount: corridor.checkpoints.length,
+      zoneClass: player.lastProjection.sample.zoneClass,
+      nearbyStreetlampCount: world.getNearbyLampCount(player.pos.x, player.pos.z, 90),
       loadedVehicleModels: getLoadedVehicleModels(),
       audioTracksLoaded: audio.getLoadedTracks(),
       activeChunks: st.activeChunks,
@@ -1015,20 +1112,44 @@ window.__QIMMA__ = {
   },
   setPlayerVehicle: (kind: VehicleKind) => selectPlayerVehicle(kind),
   toggleSpecial: () => player.toggleSpecial(),
-  teleportCheckpoint: (idx: number) => {
-    const cp = corridor.checkpoints[Math.max(0, Math.min(corridor.checkpoints.length - 1, idx))];
-    if (cp) player.resetToIndex(cp.roadIndex);
-  },
+  teleportCheckpoint: (idx: number) => teleportToCheckpoint(idx),
+  getCheckpoints: () => corridor.checkpoints,
   teleportToRepairStation: () => {
     const fs = corridor.fuelStations[0];
     if (fs) {
       player.resetToIndex(fs.roadIndex);
       player.pos.set(fs.x, fs.y + 0.05, fs.z);
       player.syncPostCollision();
+      world.updateStreaming(player.pos, fs.roadS, camera, 0.25, weather.lampLightEnergy);
     }
   },
   setSpeedKmh: (kmh: number) => {
     player.speed = kmh / 3.6;
+  },
+  stepPhysics: (frames: number, input?: { throttle?: number; brake?: number; steer?: number; handbrake?: boolean }) => {
+    const ctrl = {
+      throttle: input?.throttle ?? 0,
+      brake: input?.brake ?? 0,
+      steer: input?.steer ?? 0,
+      handbrake: Boolean(input?.handbrake),
+      horn: false,
+    };
+    const dt = 1 / 30;
+    const count = Math.max(1, Math.min(300, Math.round(frames)));
+    for (let i = 0; i < count; i++) {
+      player.update(dt, ctrl);
+      traffic.update(dt, player);
+    }
+    player.updateCamera(camera, dt);
+    world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, 0.25, weather.lampLightEnergy);
+    renderer.render(scene, camera);
+  },
+  triggerTestImpact: (impactKmh: number) => {
+    const fx = -Math.sin(player.yaw);
+    const fz = -Math.cos(player.yaw);
+    const hitPos = new THREE.Vector3(player.pos.x + fx * 2.2 + 0.35, player.pos.y + 0.7, player.pos.z + fz * 2.2);
+    const dmgDelta = impactKmh > 85 ? 28 : impactKmh >= 35 ? 14 : 4;
+    player.registerCollisionImpact(impactKmh, hitPos, dmgDelta);
   },
   repairNow: () => player.repairVehicle(),
   spawnDemoFriend: () => mp.spawnDemoFriend(player),
@@ -1048,6 +1169,26 @@ window.__QIMMA__ = {
     hudEl.classList.add('hidden');
     setWeatherState('morning');
     scene.environmentIntensity = 0.72;
+  },
+  showRealModelsShowcase: async () => {
+    await preloadAllRealVehicles();
+    populateLineupMode('real_v9');
+    lineupActive = true;
+    lineupDirty = true;
+    world.root.visible = false;
+    traffic.root.visible = false;
+    player.vehicle.root.visible = false;
+    effects.root.visible = false;
+    mp.root.visible = false;
+    if (lineupGroup) lineupGroup.visible = true;
+    hudEl.classList.add('hidden');
+    setWeatherState('morning');
+    scene.environmentIntensity = 0.78;
+    // Wait a tick for mounted promises to attach fitted real GLB meshes!
+    await new Promise((r) => setTimeout(r, 250));
+    lineupDirty = true;
+    renderer.render(scene, camera);
+    return FLAGSHIP_REAL_VEHICLES.length;
   },
   hideVehiclesLineup: () => {
     lineupActive = false;
@@ -1146,6 +1287,9 @@ function animate(now: number): void {
   weather.update(player.pos, dt);
   world.updateStreaming(player.pos, player.lastProjection.sample.s, camera, dt, weather.lampLightEnergy);
   traffic.update(dt, player);
+  if (weather.current === 'rain') {
+    traffic.emitTrafficRainSpray(dt, player, effects);
+  }
   mp.update(dt, player);
 
   audio.updateEngine(player.getRpmNorm(), input.throttle, player.getSpeedKmh(), player.getGearLabel());

@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'qimmadrive-shell-v8.6.1';
-const ASSETS_CACHE = 'qimmadrive-assets-v8.6.1';
+const SHELL_CACHE = 'qimmadrive-shell-v9';
+const ASSETS_CACHE = 'qimmadrive-assets-v9';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -11,6 +11,9 @@ self.addEventListener('install', (event) => {
           './',
           './manifest.webmanifest',
           './icon.svg',
+          './data/ibb_badan_dalal_route.json',
+          './models/real_vehicles/manifest.json',
+          './models/real_vehicles/shas.glb',
           './models/custom_vehicles/manifest.json',
           './audio/custom/manifest.json',
           './audio/engines/v6_modern.mp3',
@@ -18,6 +21,10 @@ self.addEventListener('install', (event) => {
           './audio/engines/petrol_1950.mp3',
           './audio/engines/petrol_2900.mp3',
           './audio/events/horn_car.mp3',
+          './audio/events/crash_light.mp3',
+          './audio/events/crash_medium.mp3',
+          './audio/events/crash_heavy.mp3',
+          './audio/events/crash_glass.mp3',
           './audio/crash.mp3',
           './audio/brake.mp3',
         ])
@@ -39,7 +46,8 @@ function isHeavyAsset(pathname) {
     pathname.includes('/models/') ||
     pathname.includes('/textures/') ||
     pathname.includes('/audio/') ||
-    pathname.includes('/chunks/')
+    pathname.includes('/chunks/') ||
+    pathname.includes('/data/')
   );
 }
 

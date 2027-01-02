@@ -58,6 +58,10 @@ export type AudioTrackKey =
   | 'air_brake'
   | 'wiper'
   | 'crash'
+  | 'crash_light'
+  | 'crash_medium'
+  | 'crash_heavy'
+  | 'crash_glass'
   | 'brake'
   // Living World & Nature Ambience
   | 'rain_in_car'
@@ -136,6 +140,10 @@ const DEFAULT_AUDIO_URLS: Record<AudioTrackKey, string> = {
   air_brake: './audio/events/air_brake.mp3',
   wiper: './audio/events/wiper.mp3',
   crash: './audio/crash.mp3',
+  crash_light: './audio/events/crash_light.mp3',
+  crash_medium: './audio/events/crash_medium.mp3',
+  crash_heavy: './audio/events/crash_heavy.mp3',
+  crash_glass: './audio/events/crash_glass.mp3',
   brake: './audio/brake.mp3',
   rain_in_car: './audio/ambience/rain_in_car.mp3',
   walla: './audio/ambience/walla.mp3',
@@ -1144,35 +1152,42 @@ export class RealAudioEngine {
   }
 
   /**
-   * Two-tier non-irritating deep collision sound (v8.6-web, >=850ms cooldown, strictly Low-Pass < 2400Hz):
-   * - Light sideswipe / graze (< 34 km/h): very low-pass muffled short bump (620-960Hz, gentle gain)
-   * - Hard impact (>= 34 km/h): warm punchy bass thud (1100-2200Hz Low-Pass + LowShelf, ZERO metallic screech!)
+   * 3-Tier Real Recorded Crash Audio System (v9-web, >=850ms cooldown, ZERO oscillators!):
+   * - Tier 1 Light (< 35 km/h): subtle muffled graze/tap (crash_light)
+   * - Tier 2 Medium (35-85 km/h): warm metallic dent crunch (crash_medium)
+   * - Tier 3 Heavy (> 85 km/h): deep heavy impact (crash_heavy) + real glass shatter layer (crash_glass)
    */
+  lastCrashTier: 'none' | 'light' | 'medium' | 'heavy_glass' = 'none';
+
   playCrash(impactSpeedKmh: number): void {
     if (!this.ctx || !this.sfxBusGain || !this.decodedReady) return;
     const nowMs = performance.now();
     if (nowMs - this.lastCrashAtMs < this.CRASH_COOLDOWN_MS) return;
-    const crashBuf = this.decodedBuffers.get('crash');
-    if (!crashBuf) return;
+
+    const tier: 'light' | 'medium' | 'heavy_glass' =
+      impactSpeedKmh < 35 ? 'light' : impactSpeedKmh <= 85 ? 'medium' : 'heavy_glass';
+    const primaryKey: AudioTrackKey =
+      tier === 'light' ? 'crash_light' : tier === 'medium' ? 'crash_medium' : 'crash_heavy';
+    const primaryBuf = this.decodedBuffers.get(primaryKey) ?? this.decodedBuffers.get('crash');
+    if (!primaryBuf) return;
 
     this.lastCrashAtMs = nowMs;
+    this.lastCrashTier = tier;
     const now = this.ctx.currentTime;
-    const isLight = impactSpeedKmh < 34;
-    const norm = Math.max(0.15, Math.min(1.0, impactSpeedKmh / 85));
+    const norm = Math.max(0.15, Math.min(1.0, impactSpeedKmh / 110));
 
     const bassPunch = this.ctx.createBiquadFilter();
     bassPunch.type = 'lowshelf';
     bassPunch.frequency.value = 105;
-    bassPunch.gain.value = isLight ? 2.0 : 4.8;
+    bassPunch.gain.value = tier === 'light' ? 1.8 : tier === 'medium' ? 4.2 : 6.0;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 0.65;
-    // Strictly below 2800Hz (max ~2200Hz) to eliminate any metallic harshness!
-    filter.frequency.value = isLight ? 620 + norm * 380 : 1120 + norm * 1080;
+    filter.frequency.value = tier === 'light' ? 1200 : tier === 'medium' ? 2100 : 3200;
 
-    const dur = isLight ? Math.min(0.20, crashBuf.duration) : Math.min(0.44, crashBuf.duration);
-    const peakGain = isLight ? 0.13 + norm * 0.10 : 0.28 + norm * 0.24;
+    const dur = Math.min(tier === 'light' ? 0.24 : tier === 'medium' ? 0.48 : 0.72, primaryBuf.duration);
+    const peakGain = tier === 'light' ? 0.16 + norm * 0.10 : tier === 'medium' ? 0.30 + norm * 0.18 : 0.44 + norm * 0.14;
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
@@ -1180,15 +1195,33 @@ export class RealAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     const src = this.ctx.createBufferSource();
-    src.buffer = crashBuf;
-    // Lower pitch gives warm heavy body thud instead of sharp tinny crunch
-    src.playbackRate.value = isLight ? 0.80 + Math.random() * 0.06 : 0.72 + norm * 0.14;
+    src.buffer = primaryBuf;
+    src.playbackRate.value = tier === 'light' ? 0.92 + Math.random() * 0.10 : tier === 'medium' ? 0.88 + Math.random() * 0.08 : 0.84 + Math.random() * 0.08;
     src.connect(bassPunch);
     bassPunch.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxBusGain);
     src.start(now);
     src.stop(now + dur + 0.03);
+
+    // Tier 3 Heavy (> 85 km/h): layer genuine recorded glass shatter slightly delayed by 35ms!
+    if (tier === 'heavy_glass') {
+      const glassBuf = this.decodedBuffers.get('crash_glass');
+      if (glassBuf) {
+        const gDur = Math.min(0.65, glassBuf.duration);
+        const gGain = this.ctx.createGain();
+        gGain.gain.setValueAtTime(0.001, now + 0.035);
+        gGain.gain.linearRampToValueAtTime(0.28, now + 0.055);
+        gGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035 + gDur);
+        const gSrc = this.ctx.createBufferSource();
+        gSrc.buffer = glassBuf;
+        gSrc.playbackRate.value = 0.96 + Math.random() * 0.08;
+        gSrc.connect(gGain);
+        gGain.connect(this.sfxBusGain);
+        gSrc.start(now + 0.035);
+        gSrc.stop(now + 0.05 + gDur);
+      }
+    }
   }
 
   /** Reactive angry traffic horn when player hits or cuts off a smart traffic bot! */

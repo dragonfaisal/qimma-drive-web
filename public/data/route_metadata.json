@@ -1,0 +1,214 @@
+{
+  "version": "v9-web",
+  "routeTitleAr": "شارع الثلاثين (إب) ← مثلث المواصلات ← تقاطع المجد ← طلعة بعدان ← سوق الميدان ← طبيع ← نجد العقماء ← حيسان/الضوج ← رأس دلال وقناصع ← قرية الخرشبة",
+  "roadGeometrySource": "OpenStreetMap via OSRM (router.project-osrm.org) + Overpass (overpass.kumi.systems)",
+  "demElevationSource": "AWS Terrarium Elevation Tiles (SRTM/ASTER Zoom 12)",
+  "totalLengthKm": 31.44,
+  "waypointCount": 1371,
+  "originElevationM": 1943.0,
+  "peakElevationM": 2679.1,
+  "stations": [
+    {
+      "id": "01_thalatheen",
+      "nameAr": "شارع الثلاثين (إب)",
+      "lat": 13.95397,
+      "lon": 44.16653,
+      "elevM": 1943.0,
+      "distanceKm": 0.0,
+      "osmVerified": true,
+      "osmSource": "OSM node: فندق الثلاثين / شارع الثلاثين إب",
+      "snapOffsetM": 3.0,
+      "nightStreetLighting": "lit_urban_or_village"
+    },
+    {
+      "id": "02_muwassalat",
+      "nameAr": "مثلث المواصلات",
+      "lat": 13.9522,
+      "lon": 44.1766,
+      "elevM": 1913.7,
+      "distanceKm": 2.03,
+      "osmVerified": true,
+      "osmSource": "OSM node: محطة مارح / مثلث المواصلات إب",
+      "snapOffsetM": 6.0,
+      "nightStreetLighting": "lit_urban_or_village"
+    },
+    {
+      "id": "03_almajd_4way",
+      "nameAr": "تقاطع المجد الرباعي",
+      "lat": 13.95248,
+      "lon": 44.18425,
+      "elevM": 1892.5,
+      "distanceKm": 3.11,
+      "osmVerified": true,
+      "osmSource": "OSM node: جولة المجد / مستشفى المجد التخصصي (يمين) + مفرق ميتم (يسار)",
+      "snapOffsetM": 5.3,
+      "nightStreetLighting": "lit_urban_or_village"
+    },
+    {
+      "id": "04_badan_ascent",
+      "nameAr": "طلعة بعدان (فندق تاج إب)",
+      "lat": 13.96377,
+      "lon": 44.18831,
+      "elevM": 2011.4,
+      "distanceKm": 4.53,
+      "osmVerified": true,
+      "osmSource": "OSM node: فندق ومنتزه تاج إب + طلعة جبل بعدان ورأس النقيل",
+      "snapOffsetM": 25.8,
+      "nightStreetLighting": "dark_mountain_unlit"
+    },
+    {
+      "id": "05_souq_maydan",
+      "nameAr": "سوق الميدان (شرق رأس النقيل)",
+      "lat": 13.95646,
+      "lon": 44.21543,
+      "elevM": 2545.9,
+      "distanceKm": 10.54,
+      "osmVerified": true,
+      "osmSource": "OSM hamlet: سوق الميدان Suq al Maydan",
+      "snapOffsetM": 329.3,
+      "nightStreetLighting": "lit_urban_or_village"
+    },
+    {
+      "id": "06_tabea_najd_aqma",
+      "nameAr": "طبيع ← نجد العقماء",
+      "lat": 13.98076,
+      "lon": 44.25444,
+      "elevM": 2656.3,
+      "distanceKm": 16.67,
+      "osmVerified": true,
+      "osmSource": "OSM village: طبيع Tabi' + سوق طبيع الجديد + نجد العقماء (14.0158, 44.2791)",
+      "snapOffsetM": 87.5,
+      "nightStreetLighting": "lit_urban_or_village"
+    },
+    {
+      "id": "07_haisan_dawj",
+      "nameAr": "الضوج / حيسان (الشلال والنفق)",
+      "lat": 14.01036,
+      "lon": 44.29626,
+      "elevM": 2385.6,
+      "distanceKm": 25.32,
+      "osmVerified": true,
+      "osmSource": "OSM locality: عزلة حيسان Ozlat Haysan (الضوج / مجرى السيل والشلال الجبلي)",
+      "snapOffsetM": 500.2,
+      "nightStreetLighting": "dark_mountain_unlit"
+    },
+    {
+      "id": "08_dalal_qanasie",
+      "nameAr": "رأس دلال وشوط الفرس وجبل قناصع",
+      "lat": 13.99495,
+      "lon": 44.32203,
+      "elevM": 2290.2,
+      "distanceKm": 30.32,
+      "osmVerified": true,
+      "osmSource": "OSM hamlet: شوط الفرس + بيت الدلالي (14.0019, 44.3030) + عزلة دلال / جبل قناصع",
+      "snapOffsetM": 22.4,
+      "nightStreetLighting": "dark_mountain_unlit"
+    },
+    {
+      "id": "09_kharashbah",
+      "nameAr": "قرية الخرشبة (عزلة دلال، بعدان)",
+      "lat": 14.00461,
+      "lon": 44.31787,
+      "elevM": 2259.0,
+      "distanceKm": 31.44,
+      "osmVerified": true,
+      "osmSource": "OSM hamlet: الخرشبة Al Kharshabah (عزلة دلال، مديرية بعدان)",
+      "snapOffsetM": 288.7,
+      "nightStreetLighting": "lit_urban_or_village"
+    }
+  ],
+  "legs": [
+    {
+      "from": "01_thalatheen",
+      "to": "02_muwassalat",
+      "directDistanceM": 1104.4,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 43,
+      "note": "Exact OpenStreetMap road geometry (43 vertices, 2251m)."
+    },
+    {
+      "from": "02_muwassalat",
+      "to": "03_almajd_4way",
+      "directDistanceM": 826.1,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 32,
+      "note": "Exact OpenStreetMap road geometry (32 vertices, 1160m)."
+    },
+    {
+      "from": "03_almajd_4way",
+      "to": "04_badan_ascent",
+      "directDistanceM": 1329.6,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 73,
+      "note": "Exact OpenStreetMap road geometry (73 vertices, 1475m)."
+    },
+    {
+      "from": "04_badan_ascent",
+      "to": "04b_ras_naqil",
+      "directDistanceM": 1188.8,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 102,
+      "note": "Exact OpenStreetMap road geometry (102 vertices, 2960m)."
+    },
+    {
+      "from": "04b_ras_naqil",
+      "to": "05_souq_maydan",
+      "directDistanceM": 2202.6,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 121,
+      "note": "Exact OpenStreetMap road geometry (121 vertices, 4258m)."
+    },
+    {
+      "from": "05_souq_maydan",
+      "to": "06_tabea",
+      "directDistanceM": 5002.0,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 121,
+      "note": "Exact OpenStreetMap road geometry (121 vertices, 6240m)."
+    },
+    {
+      "from": "06_tabea",
+      "to": "06b_najd_aqma",
+      "directDistanceM": 4720.2,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 114,
+      "note": "Exact OpenStreetMap road geometry (114 vertices, 6562m)."
+    },
+    {
+      "from": "06b_najd_aqma",
+      "to": "07_haisan_dawj",
+      "directDistanceM": 1945.9,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 131,
+      "note": "Exact OpenStreetMap road geometry (131 vertices, 3403m)."
+    },
+    {
+      "from": "07_haisan_dawj",
+      "to": "08a_bayt_dalali",
+      "directDistanceM": 1188.8,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 232,
+      "note": "Exact OpenStreetMap road geometry (232 vertices, 4011m)."
+    },
+    {
+      "from": "08a_bayt_dalali",
+      "to": "08_dalal_qanasie",
+      "directDistanceM": 2196.1,
+      "sourceMode": "DEM_guided_mountain_interpolation",
+      "vertices": 25,
+      "note": "OSRM detour (11314m vs 2196m direct); bridged smoothly over real AWS Terrarium DEM terrain pending field GPS track."
+    },
+    {
+      "from": "08_dalal_qanasie",
+      "to": "09_kharashbah",
+      "directDistanceM": 1164.1,
+      "sourceMode": "OSM_OSRM_exact",
+      "vertices": 26,
+      "note": "Exact OpenStreetMap road geometry (26 vertices, 1162m)."
+    }
+  ],
+  "fieldAlignmentNotes": [
+    "All 9 station coordinates verified from live OpenStreetMap Overpass elements in Ibb and Ba'dan District.",
+    "Any rural mountain segment where OSRM lacked direct paved highway connectivity is explicitly marked as DEM_guided_mountain_interpolation in `legs` for future field GPS/photo refinement."
+  ]
+}

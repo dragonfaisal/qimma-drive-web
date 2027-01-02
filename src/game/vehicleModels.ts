@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   ALL_VEHICLE_KINDS,
@@ -41,10 +42,14 @@ export interface BuiltVehicle {
   headlightColorHex?: number;
   strobeLight?: THREE.PointLight;
   glbLoaded: boolean;
+  isRealGlb?: boolean;
+  realGlbFile?: string;
   isCustomGlb?: boolean;
+  brokenHeadlightSide: -1 | 0 | 1;
   totalVertices: number;
   partCount: number;
   setWheelTransform: (spinRad: number, steerRad: number) => void;
+  applyVisualDamage: (frontDmg: number, rearDmg: number, sideDmg: number, brokenSide: -1 | 0 | 1) => void;
 }
 
 export interface VehicleAuditResult {
@@ -76,9 +81,60 @@ export interface VehicleAuditResult {
 // ============================================================================
 let sharedShadowTex: THREE.Texture | null = null;
 const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const customGlbManifestSet = new Set<string>();
 const customGlbTemplateCache = new Map<VehicleKind, Promise<THREE.Group | null>>();
+const realGlbRawCache = new Map<string, Promise<THREE.Group | null>>();
 let manifestLoadedPromise: Promise<void> | null = null;
+
+// ============================================================================
+// REAL COMMUNITY CC0 3D VEHICLE GLB MAPPING (Mint.gg CC0 — Meshopt <= 14K tris)
+// Maps flagship Yemeni vehicles & their close siblings to real sculpted 3D GLBs!
+// ============================================================================
+export const FLAGSHIP_REAL_VEHICLES: VehicleKind[] = [
+  'shas_new',
+  'hilux_new',
+  'lc_300_new',
+  'corolla_new',
+  'camry_old',
+  'hiace_2012',
+  'dabab_suzuki',
+  'water_tanker_big',
+  'corolla_95_taxi',
+  'lc_80_old',
+];
+
+const REAL_GLB_CONFIG: Partial<Record<VehicleKind, { file: string; yaw: number }>> = {
+  shas_new: { file: 'shas.glb', yaw: Math.PI },
+  shas_2000: { file: 'shas.glb', yaw: Math.PI },
+  shas_old: { file: 'shas.glb', yaw: Math.PI },
+  hilux_new: { file: 'hilux.glb', yaw: Math.PI },
+  hilux_2010: { file: 'hilux.glb', yaw: Math.PI },
+  hilux_old: { file: 'hilux.glb', yaw: Math.PI },
+  shas_double: { file: 'hilux.glb', yaw: Math.PI },
+  lc_300_new: { file: 'landcruiser.glb', yaw: Math.PI },
+  santafe_new: { file: 'landcruiser.glb', yaw: Math.PI },
+  lc_80_old: { file: 'lc80.glb', yaw: Math.PI },
+  lc70_short: { file: 'lc80.glb', yaw: Math.PI },
+  vitara_old: { file: 'lc80.glb', yaw: Math.PI },
+  corolla_new: { file: 'corolla.glb', yaw: Math.PI },
+  corolla_2008: { file: 'corolla.glb', yaw: Math.PI },
+  elantra_new: { file: 'corolla.glb', yaw: Math.PI },
+  echo_yaris: { file: 'corolla.glb', yaw: Math.PI },
+  accent_old: { file: 'corolla.glb', yaw: Math.PI },
+  sunny_old: { file: 'corolla.glb', yaw: Math.PI },
+  corolla_95_taxi: { file: 'taxi.glb', yaw: Math.PI },
+  camry_old: { file: 'camry.glb', yaw: Math.PI },
+  hiace_2012: { file: 'hiace.glb', yaw: Math.PI },
+  hiace_old: { file: 'hiace.glb', yaw: Math.PI },
+  voxy_bus: { file: 'hiace.glb', yaw: Math.PI },
+  h1_starex: { file: 'hiace.glb', yaw: Math.PI },
+  dabab_suzuki: { file: 'dabab.glb', yaw: Math.PI },
+  dabab_damas: { file: 'dabab.glb', yaw: Math.PI },
+  dabab_changan: { file: 'dabab.glb', yaw: Math.PI },
+  water_tanker_big: { file: 'water_tanker.glb', yaw: Math.PI },
+  water_tanker_small: { file: 'water_tanker.glb', yaw: Math.PI },
+};
 
 // Shared reusable PBR materials (low shader compilation & GPU state churn!)
 let sharedGlassMat: THREE.MeshPhysicalMaterial | null = null;
@@ -262,15 +318,82 @@ function loadCustomGlbTemplate(kind: VehicleKind): Promise<THREE.Group | null> {
   return p;
 }
 
+function loadRealGlbRaw(file: string): Promise<THREE.Group | null> {
+  const existing = realGlbRawCache.get(file);
+  if (existing) return existing;
+  const p = gltfLoader
+    .loadAsync(`./models/real_vehicles/${file}`)
+    .then((gltf) => {
+      const raw = gltf.scene;
+      let hasSkin = false;
+      raw.traverse((o) => {
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true;
+        if ((o as THREE.Mesh).isMesh) {
+          const mesh = o as THREE.Mesh;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const m of mats) {
+            if (m instanceof THREE.MeshStandardMaterial) {
+              m.envMapIntensity = 1.45;
+              m.roughness = Math.min(0.62, Math.max(0.22, m.roughness));
+              m.metalness = Math.min(0.55, Math.max(0.18, m.metalness));
+              m.needsUpdate = true;
+            }
+          }
+        }
+      });
+      if (hasSkin) return null;
+      return raw;
+    })
+    .catch(() => null);
+  realGlbRawCache.set(file, p);
+  return p;
+}
+
+function buildFittedRealGlb(rawTemplate: THREE.Group, spec: VehicleCatalogEntry, yaw: number): THREE.Group {
+  const clone = rawTemplate.clone(true);
+  clone.rotation.set(0, yaw, 0);
+  clone.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(clone);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  // Fit cleanly to spec length while preserving natural proportions and enforcing strict BoundingBox safety!
+  const sx = spec.width / Math.max(0.1, size.x);
+  const sy = spec.height / Math.max(0.1, size.y);
+  const sz = spec.length / Math.max(0.1, size.z);
+  const uniScale = Math.min(sz, Math.min(sx * 1.16, sy * 1.24));
+  // Slight gentle proportion blend so each car fits its exact parking/road footprint cleanly
+  const fx = THREE.MathUtils.lerp(uniScale, sx, 0.55);
+  const fy = THREE.MathUtils.lerp(uniScale, sy, 0.55);
+  const fz = THREE.MathUtils.lerp(uniScale, sz, 0.85);
+
+  const container = new THREE.Group();
+  container.name = `RealGlbFitted_${spec.id}`;
+  clone.scale.set(fx, fy, fz);
+  clone.position.set(-center.x * fx, -box.min.y * fy, -center.z * fz);
+  clone.updateMatrixWorld(true);
+  container.add(clone);
+  return container;
+}
+
+export function getRealGlbFileForKind(kind: VehicleKind): string | null {
+  return REAL_GLB_CONFIG[kind]?.file ?? null;
+}
+
+export function preloadAllRealVehicles(): Promise<void> {
+  const uniqueFiles = Array.from(new Set(Object.values(REAL_GLB_CONFIG).map((c) => c!.file)));
+  return Promise.all(uniqueFiles.map((f) => loadRealGlbRaw(f))).then(() => undefined);
+}
+
 export function preloadCoreVehicle(): Promise<void> {
-  // Pre-warm default player Shas 79 Modern + custom vehicle manifest immediately!
   buildProceduralVehicleData(VEHICLE_MAP.shas_new);
-  return initCustomVehiclesManifest();
+  return Promise.all([initCustomVehiclesManifest(), loadRealGlbRaw('shas.glb')]).then(() => undefined);
 }
 
 export function preloadTrafficVehicles(): Promise<void> {
-  // Pre-warm common Ibb street traffic templates asynchronously in idle slice
-  return Promise.resolve();
+  return preloadAllRealVehicles();
 }
 
 const _instDummy = new THREE.Object3D();
@@ -457,7 +580,7 @@ export function createVehicleInstance(
     const cookieTex = getHeadlightCookieTexture();
 
     // 1. Twin Automotive Projector SpotLights with luminous ECE Cut-Off Light-Cookie!
-    spotLight = new THREE.SpotLight(headlightColorHex, 16, 68, 0.56, 0.42, 1.06);
+    spotLight = new THREE.SpotLight(headlightColorHex, 16, 115, 0.58, 0.44, 0.82);
     spotLight.map = cookieTex;
     spotLight.position.set(hlX, hlY + 0.06, -halfL + 0.04);
     const targetR = new THREE.Object3D();
@@ -466,7 +589,7 @@ export function createVehicleInstance(
     spotLight.target = targetR;
     bodyGroup.add(spotLight);
 
-    spotLightL = new THREE.SpotLight(headlightColorHex, 16, 68, 0.56, 0.42, 1.06);
+    spotLightL = new THREE.SpotLight(headlightColorHex, 16, 115, 0.58, 0.44, 0.82);
     spotLightL.map = cookieTex;
     spotLightL.position.set(-hlX, hlY + 0.06, -halfL + 0.04);
     const targetL = new THREE.Object3D();
@@ -662,6 +785,71 @@ export function createVehicleInstance(
     }
   };
 
+  // Visual Deformation Overlay for medium & heavy impacts (hidden at 0% damage -> 0 draw calls when pristine!)
+  const deformGroup = new THREE.Group();
+  deformGroup.name = 'VisualDamageDeformation';
+  deformGroup.visible = false;
+  const bentBumperMat = new THREE.MeshStandardMaterial({
+    color: 0x2c3038,
+    roughness: 0.72,
+    metalness: 0.45,
+  });
+  const bentBumperFront = new THREE.Mesh(
+    new THREE.BoxGeometry(spec.width * 0.92, 0.16, 0.18),
+    bentBumperMat
+  );
+  bentBumperFront.position.set(0, Math.max(0.32, spec.groundClearance + 0.08), -halfL - 0.04);
+  const bentHoodEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(spec.width * 0.78, 0.06, 0.42),
+    getClearcoatBodyMat(spec.metalness, spec.roughness)
+  );
+  const hoodLipY = spec.groundClearance + (spec.height - spec.groundClearance) * 0.46;
+  bentHoodEdge.position.set(0, hoodLipY + 0.04, -halfL + 0.28);
+  const bentBumperRear = new THREE.Mesh(
+    new THREE.BoxGeometry(spec.width * 0.90, 0.16, 0.16),
+    bentBumperMat
+  );
+  bentBumperRear.position.set(0, Math.max(0.34, spec.groundClearance + 0.10), halfL + 0.03);
+  deformGroup.add(bentBumperFront, bentHoodEdge, bentBumperRear);
+  bodyGroup.add(deformGroup);
+
+  const applyVisualDamage = (frontDmg: number, rearDmg: number, sideDmg: number, brokenSide: -1 | 0 | 1) => {
+    built.brokenHeadlightSide = brokenSide;
+    const f = THREE.MathUtils.clamp(frontDmg, 0, 1);
+    const r = THREE.MathUtils.clamp(rearDmg, 0, 1);
+    const s = THREE.MathUtils.clamp(sideDmg, -1, 1);
+
+    if (f < 0.05 && r < 0.05 && Math.abs(s) < 0.05 && brokenSide === 0) {
+      modelSlot.scale.set(1, 1, 1);
+      modelSlot.rotation.set(0, 0, 0);
+      modelSlot.position.set(0, 0, 0);
+      deformGroup.visible = false;
+      return;
+    }
+
+    // Real physical-looking chassis crunch & nose/tail skew
+    const zCrush = 1.0 - Math.min(0.065, (f + r) * 0.042);
+    modelSlot.scale.set(1.0 + Math.abs(s) * 0.015, 1.0, zCrush);
+    modelSlot.rotation.set((f - r) * 0.032, s * 0.022, s * 0.036);
+    modelSlot.position.set(0, 0, (f - r) * 0.045);
+
+    // Visible bent bumper & popped hood lip on medium/heavy crashes!
+    const showOverlay = f >= 0.25 || r >= 0.25;
+    deformGroup.visible = showOverlay;
+    if (showOverlay) {
+      bentBumperFront.visible = f >= 0.25;
+      bentBumperFront.rotation.set(f * 0.18, s * 0.14, (s >= 0 ? 1 : -1) * f * 0.14);
+      bentBumperFront.position.y = Math.max(0.24, spec.groundClearance + 0.08 - f * 0.10);
+
+      bentHoodEdge.visible = f >= 0.30;
+      bentHoodEdge.rotation.set(-f * 0.22, 0, s * 0.08);
+      bentHoodEdge.position.y = hoodLipY + 0.03 + f * 0.09;
+
+      bentBumperRear.visible = r >= 0.25;
+      bentBumperRear.rotation.set(-r * 0.16, -s * 0.12, -r * 0.12);
+    }
+  };
+
   const built: BuiltVehicle = {
     kind: spec.id,
     spec,
@@ -684,18 +872,50 @@ export function createVehicleInstance(
     headlightColorHex,
     strobeLight,
     glbLoaded: true,
+    isRealGlb: false,
+    realGlbFile: REAL_GLB_CONFIG[spec.id]?.file,
+    brokenHeadlightSide: 0,
     totalVertices: data.totalVertices,
     partCount: data.partCount,
     setWheelTransform,
+    applyVisualDamage,
   };
 
-  // Optional custom GLB override hook: if user placed `<id>.glb` in public/models/custom_vehicles/
+  // Helper to mount a real GLB cleanly while keeping all Three.js headlights/beams/steering pivots alive!
+  const mountRealGlbIntoSlot = (fitted: THREE.Group, isCustom: boolean) => {
+    // Hide ALL procedural fallback meshes (body, chrome, glass, plates, & procedural light boxes)
+    // since the real sculpted GLB already includes textured headlights/taillights with zero floating boxes!
+    for (const ch of [...modelSlot.children]) {
+      ch.visible = false;
+    }
+    // Hide procedural wheels since community GLB includes sculpted 3D wheels cleanly grounded at minY=0!
+    if (instancedWheels) {
+      instancedWheels.mesh.visible = false;
+    } else {
+      for (const fp of frontPivots) fp.visible = false;
+      for (const w of wheels) {
+        if (w.parent && w.parent !== root) w.parent.visible = false;
+        w.visible = false;
+      }
+    }
+    modelSlot.add(fitted);
+    built.isRealGlb = true;
+    if (isCustom) built.isCustomGlb = true;
+  };
+
+  // 1. Optional user custom GLB override (highest priority!)
   if (customGlbManifestSet.has(spec.id)) {
     loadCustomGlbTemplate(spec.id).then((tpl) => {
       if (!tpl) return;
-      modelSlot.clear();
-      modelSlot.add(tpl.clone(true));
-      built.isCustomGlb = true;
+      mountRealGlbIntoSlot(tpl.clone(true), true);
+    });
+  } else if (REAL_GLB_CONFIG[spec.id]) {
+    // 2. Real Community CC0 3D GLB model (Mint.gg CC0 Meshopt <= 14K tris, 1 draw call!)
+    const cfg = REAL_GLB_CONFIG[spec.id]!;
+    loadRealGlbRaw(cfg.file).then((rawTpl) => {
+      if (!rawTpl || built.isCustomGlb) return;
+      const fitted = buildFittedRealGlb(rawTpl, spec, cfg.yaw);
+      mountRealGlbIntoSlot(fitted, false);
     });
   }
 
@@ -715,32 +935,37 @@ function getHeadlightCookieTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Automotive ECE Cut-Off Line with luminous wide throw + intense road hotspot
+  // Wide Dark-Mountain ECE Cut-Off Line: broad lateral shoulder & curve spread + crisp center throw!
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(0, 256);
-  ctx.lineTo(0, 96);
-  ctx.lineTo(132, 96);
-  ctx.lineTo(166, 82);
-  ctx.lineTo(256, 82);
+  ctx.lineTo(0, 88);
+  ctx.lineTo(132, 88);
+  ctx.lineTo(170, 74);
+  ctx.lineTo(256, 74);
   ctx.lineTo(256, 256);
   ctx.closePath();
   ctx.clip();
 
-  const wideGrad = ctx.createRadialGradient(128, 134, 18, 128, 152, 126);
+  // Wide elliptical horizontal mountain hairpin throw
+  ctx.save();
+  ctx.translate(128, 142);
+  ctx.scale(1.32, 0.92);
+  const wideGrad = ctx.createRadialGradient(0, 0, 18, 0, 8, 118);
   wideGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  wideGrad.addColorStop(0.42, 'rgba(248, 252, 255, 0.94)');
-  wideGrad.addColorStop(0.76, 'rgba(218, 232, 250, 0.44)');
+  wideGrad.addColorStop(0.45, 'rgba(248, 252, 255, 0.92)');
+  wideGrad.addColorStop(0.78, 'rgba(220, 234, 252, 0.48)');
   wideGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
   ctx.fillStyle = wideGrad;
-  ctx.fillRect(0, 76, 256, 180);
+  ctx.fillRect(-130, -120, 260, 240);
+  ctx.restore();
 
-  const hotGrad = ctx.createRadialGradient(128, 118, 8, 128, 124, 68);
+  const hotGrad = ctx.createRadialGradient(128, 112, 8, 128, 118, 72);
   hotGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  hotGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.82)');
+  hotGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.80)');
   hotGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   ctx.fillStyle = hotGrad;
-  ctx.fillRect(32, 76, 192, 112);
+  ctx.fillRect(28, 72, 200, 114);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);

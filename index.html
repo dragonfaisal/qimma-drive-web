@@ -46,6 +46,7 @@
           </div>
 
           <div class="top-actions">
+            <button id="btn-map" class="chip-btn chip-map" type="button" title="الانتقال السريع للمناطق">📍 الخريطة</button>
             <button id="btn-garage" class="chip-btn chip-garage" type="button" title="معرض السيارات">🚗 الجراج</button>
             <button id="btn-special" class="chip-btn chip-special hidden" type="button" title="ميزة الفئة">⛰️ دبل 4x4</button>
             <button id="btn-repair" class="chip-btn chip-repair hidden" type="button" title="إصلاح ووقود (F)">🔧 إصلاح</button>
@@ -118,6 +119,20 @@
               <span>يسار</span>
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- QUICK REGION TELEPORT MODAL (9 REAL STATIONS: IBB -> BADAN -> DALAL -> KHARASHBAH) -->
+      <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card map-card">
+          <div class="modal-head">
+            <h2>📍 خريطة المسار والانتقال السريع</h2>
+            <button id="map-close" class="chip-btn" type="button">✕</button>
+          </div>
+          <div id="map-route-summary" class="map-route-summary">
+            المسار الحقيقي (OSM + DEM): شارع الثلاثين إب ← طلعة بعدان ← سوق الميدان ← حيسان ← دلال ← قرية الخرشبة
+          </div>
+          <div id="map-grid" class="map-grid"></div>
         </div>
       </div>
 

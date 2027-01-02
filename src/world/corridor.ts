@@ -62,7 +62,15 @@ export class Corridor {
   };
   readonly landmarks: LandmarkData[];
   readonly fuelStations: LandmarkData[];
-  readonly checkpoints: { id: string; labelAr: string; roadIndex: number }[];
+  readonly checkpoints: {
+    id: string;
+    labelAr: string;
+    shortAr?: string;
+    roadIndex: number;
+    s?: number;
+    elevM?: number;
+    zoneClass?: 'urban_souq' | 'mountain_rural';
+  }[];
 
   constructor() {
     this.originElevM = rawCorridor.originElevM;
@@ -72,10 +80,10 @@ export class Corridor {
     const controlPts = rawRoad.map((p) => new THREE.Vector3(p.x, p.y, p.z));
     this.curve = new THREE.CatmullRomCurve3(controlPts, false, 'centripetal', 0.5);
 
-    // Resample every ~6.5m so curves, grades, curbs & asphalt ribbons have ZERO sharp kinks!
-    const targetStep = 6.5;
+    // Resample every ~8.0m across the full 31.4km route so curves & grades are silky smooth while staying super fast!
+    const targetStep = 8.0;
     const rawTotal = rawCorridor.totalLengthM;
-    const sampleCount = Math.max(rawRoad.length, Math.round(rawTotal / targetStep));
+    const sampleCount = Math.max(rawRoad.length, Math.min(4400, Math.round(rawTotal / targetStep)));
     const sampledRoad: RoadNode[] = [];
 
     let cumS = 0;
@@ -160,10 +168,24 @@ export class Corridor {
     this.fuelStations = this.landmarks.filter((l) => l.role === 'fuel_repair');
 
     const ratio = (n - 1) / Math.max(1, rawRoad.length - 1);
-    this.checkpoints = rawCorridor.checkpoints.map((cp) => ({
-      ...cp,
-      roadIndex: Math.min(n - 2, Math.max(0, Math.round(cp.roadIndex * ratio))),
-    }));
+    this.checkpoints = (rawCorridor.checkpoints as Array<{
+      id: string;
+      labelAr: string;
+      shortAr?: string;
+      roadIndex: number;
+      s?: number;
+      elevM?: number;
+      zoneClass?: 'urban_souq' | 'mountain_rural';
+    }>).map((cp) => {
+      const ri = Math.min(n - 2, Math.max(0, Math.round(cp.roadIndex * ratio)));
+      return {
+        ...cp,
+        roadIndex: ri,
+        s: this.road[ri]?.s ?? cp.s ?? 0,
+        elevM: Math.round(this.originElevM + (this.points[ri]?.y ?? 0)),
+        zoneClass: this.road[ri]?.zc ?? cp.zoneClass ?? 'urban_souq',
+      };
+    });
   }
 
   sampleAtIndex(idxF: number): RoadSample {

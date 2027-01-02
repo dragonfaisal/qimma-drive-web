@@ -10,6 +10,7 @@ import {
 } from './vehicleModels';
 import { VehicleHornType } from './vehicleCatalog';
 import { PlayerController } from './playerController';
+import { VehicleEffectsManager } from './vehicleEffects';
 
 export type TrafficDensity = 'light' | 'medium' | 'none';
 
@@ -51,8 +52,8 @@ for (const entry of VEHICLE_CATALOG) {
 
 const _shadowDummy = new THREE.Object3D();
 
-// Mandatory v8.6 Traffic AI Constants
-const METERS_PER_INDEX = 6.5;
+// Mandatory v8.6/v9 Traffic AI Constants (aligned to 8.0m spline step on 31.44km route!)
+const METERS_PER_INDEX = 8.0;
 const MIN_SPAWN_SPACING_M = 48.0; // >= 45m mandatory spacing in same lane at spawn!
 const MIN_SPAWN_SPACING_IDX = MIN_SPAWN_SPACING_M / METERS_PER_INDEX;
 const SLOWDOWN_SENSOR_M = 26.0;
@@ -1019,8 +1020,16 @@ export class TrafficAndEvents {
     this.enforceHardNonOverlapAndLaneAudit(player);
 
     // 4. Resolve Player-vs-Traffic Push-Out (if player actively drives into traffic)
+    this.resolvePlayerTrafficCollisions(player);
+
+    this.syncBatchedShadows();
+  }
+
+  /** Sub-step callable OBB SAT MTV collision vs all active traffic & static breakdowns (prevents 190km/h tunneling!) */
+  resolvePlayerTrafficCollisions(player: PlayerController): void {
+    const activeAll = [...this.agents, ...this.weddingCars];
     for (const ag of activeAll) {
-      if (!ag.vehicle.root.visible) continue;
+      if (!ag.active || !ag.vehicle.root.visible) continue;
       this.resolveCapsulePushOut(
         player,
         ag.vehicle.root.position,
@@ -1032,8 +1041,27 @@ export class TrafficAndEvents {
     for (const se of this.staticEvents) {
       this.resolveCapsulePushOut(player, se.pos, se.yaw, 2.3);
     }
+  }
 
-    this.syncBatchedShadows();
+  private readonly _tRearL = new THREE.Vector3();
+  private readonly _tRearR = new THREE.Vector3();
+
+  /** Emits subtle tire water spray behind nearby moving traffic cars during Rain mode! */
+  emitTrafficRainSpray(dt: number, player: PlayerController, effects: VehicleEffectsManager): void {
+    for (const ag of this.agents) {
+      if (!ag.active || !ag.vehicle.root.visible || ag.speed < 4.0) continue;
+      const pos = ag.vehicle.root.position;
+      const d2 = pos.distanceToSquared(player.pos);
+      if (d2 > 55 * 55) continue;
+      const yaw = ag.vehicle.root.rotation.y;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const ht = ag.vehicle.spec.width * 0.42;
+      const rz = ag.vehicle.spec.rearAxleZ;
+      this._tRearL.set(pos.x + (-ht * cosY + rz * sinY), pos.y, pos.z + (ht * sinY + rz * cosY));
+      this._tRearR.set(pos.x + (ht * cosY + rz * sinY), pos.y, pos.z + (-ht * sinY + rz * cosY));
+      effects.emitRainSpray(dt, this._tRearL, this._tRearR, yaw, ag.speed, 0.72);
+    }
   }
 
   private placeAgent(ag: TrafficAgent): void {

@@ -1,0 +1,132 @@
+{
+  "camry": {
+    "file": "camry.glb",
+    "triangles": 13196,
+    "sizeKB": 239.6,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.791,
+      0.563,
+      1.902
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "corolla": {
+    "file": "corolla.glb",
+    "triangles": 13024,
+    "sizeKB": 220.6,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.83,
+      0.626,
+      1.898
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "dabab": {
+    "file": "dabab.glb",
+    "triangles": 13176,
+    "sizeKB": 239.5,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.863,
+      0.913,
+      1.905
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "hiace": {
+    "file": "hiace.glb",
+    "triangles": 12802,
+    "sizeKB": 271.2,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.816,
+      0.965,
+      1.905
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "hilux": {
+    "file": "hilux.glb",
+    "triangles": 13058,
+    "sizeKB": 243.7,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.949,
+      0.994,
+      1.925
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "landcruiser": {
+    "file": "landcruiser.glb",
+    "triangles": 12940,
+    "sizeKB": 246.3,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.852,
+      0.745,
+      1.9
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "lc80": {
+    "file": "lc80.glb",
+    "triangles": 13122,
+    "sizeKB": 233.2,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.892,
+      0.811,
+      1.895
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "shas": {
+    "file": "shas.glb",
+    "triangles": 13100,
+    "sizeKB": 251.6,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.917,
+      0.914,
+      1.913
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "taxi": {
+    "file": "taxi.glb",
+    "triangles": 12446,
+    "sizeKB": 244.9,
+    "compressedTex": true,
+    "normalizedSize": [
+      0.828,
+      0.71,
+      1.897
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  },
+  "water_tanker": {
+    "file": "water_tanker.glb",
+    "triangles": 12368,
+    "sizeKB": 240.5,
+    "compressedTex": true,
+    "normalizedSize": [
+      1.072,
+      0.83,
+      1.902
+    ],
+    "skinnedMeshes": 0,
+    "license": "CC0 1.0 (Mint.gg Free 3D Models)"
+  }
+}

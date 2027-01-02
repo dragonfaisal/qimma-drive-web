@@ -257,10 +257,101 @@ export function createPBRMaterials(maxAnisotropy: number): PBRMaterialRegistry {
     metalness: 0.02,
   });
 
-  // 6. Real 1K Yemeni Stone, Habash Basalt, Gypsum Plaster & Hospital PBR Facades
-  const buildFacade = (name: string, hasNormal: boolean) => {
+  // 6. Authentic Yemeni Qamariyah (القمرية) Stained-Glass Illuminated Emissive Texture!
+  //    Arched semi-circular stained-glass fanlights (amber, ruby, turquoise, emerald) glowing richly at night!
+  const makeQamariyahEmissiveTexture = (seedOffset: number): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const cols = 4;
+    const rows = 4;
+    const cw = 512 / cols;
+    const ch = 512 / rows;
+    const qColors = ['#ffaa2b', '#e63946', '#18c2b4', '#38d36b', '#ffd166', '#4ea8de'];
+
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cw + cw * 0.5;
+        const cy = r * ch + ch * 0.54;
+        const litHash = ((r * 7 + col * 13 + seedOffset * 5) % 11) / 11;
+        // Ground floor shops have subtle warm doorway glow; upper floors highlight colorful Yemeni Qamariyah fanlights!
+        if (r === rows - 1) {
+          ctx.fillStyle = col % 2 === 0 ? '#4d3a1e' : '#332512';
+          ctx.fillRect(col * cw + 28, r * ch + 38, cw - 56, ch - 52);
+          continue;
+        }
+        if (litHash < 0.22) continue;
+
+        // Warm glowing rectangular lower casement
+        const winW = cw * 0.44;
+        const winH = ch * 0.40;
+        const grad = ctx.createLinearGradient(cx, cy - winH * 0.5, cx, cy + winH * 0.5);
+        grad.addColorStop(0, '#ffd884');
+        grad.addColorStop(1, '#ffad42');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - winW * 0.5, cy - winH * 0.12, winW, winH);
+
+        // Authentic Yemeni semi-circular Qamariyah stained-glass fanlight above window!
+        const archR = winW * 0.56;
+        const archY = cy - winH * 0.14;
+        const qCol1 = qColors[(r * 3 + col + seedOffset) % qColors.length];
+        const qCol2 = qColors[(r * 5 + col * 2 + seedOffset + 2) % qColors.length];
+
+        // Outer stained-glass crescent
+        ctx.beginPath();
+        ctx.arc(cx, archY, archR, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fillStyle = qCol1;
+        ctx.fill();
+
+        // Inner colorful stained-glass rosette petals
+        ctx.beginPath();
+        ctx.arc(cx, archY, archR * 0.62, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fillStyle = qCol2;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, archY, archR * 0.28, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fillStyle = '#fff5cc';
+        ctx.fill();
+
+        // White gypsum lattice mullions across the Qamariyah arch
+        ctx.strokeStyle = '#1b1610';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, archY, archR * 0.62, Math.PI, 0, false);
+        ctx.stroke();
+        for (let a = 1; a <= 3; a++) {
+          const ang = Math.PI + (a * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(cx, archY);
+          ctx.lineTo(cx + Math.cos(ang) * archR, archY + Math.sin(ang) * archR);
+          ctx.stroke();
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    allTextures.push(tex);
+    return tex;
+  };
+
+  // Real 1K Yemeni Stone, Habash Basalt, Gypsum Plaster & Hospital PBR Facades
+  const buildFacade = (name: string, hasNormal: boolean, qSeed: number) => {
     const map = loadWebP(`./textures/facade_${name}_albedo.webp`, allTextures, true, 1, 1);
-    const emissiveMap = loadWebP(`./textures/facade_${name}_emissive.webp`, allTextures, true, 1, 1);
+    const emissiveMap =
+      name === 'hospital'
+        ? loadWebP(`./textures/facade_${name}_emissive.webp`, allTextures, true, 1, 1)
+        : makeQamariyahEmissiveTexture(qSeed);
     const normalMap = hasNormal
       ? loadWebP(`./textures/facade_${name}_normal.webp`, allTextures, false, 1, 1)
       : null;
@@ -268,16 +359,13 @@ export function createPBRMaterials(maxAnisotropy: number): PBRMaterialRegistry {
     const fullMat = new THREE.MeshStandardMaterial({
       map,
       normalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      emissive: new THREE.Color(0xffcf82),
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      emissive: new THREE.Color(name === 'hospital' ? 0xb8ecff : 0xffffff),
       emissiveMap,
       emissiveIntensity: 0.55,
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.03,
     });
-    if (name === 'hospital') {
-      fullMat.emissive.setHex(0xb8ecff);
-    }
 
     // Mid-distance LOD1 shares diffuse + emissive WITHOUT normal map cost
     const lod1Mat = new THREE.MeshStandardMaterial({
@@ -292,10 +380,10 @@ export function createPBRMaterials(maxAnisotropy: number): PBRMaterialRegistry {
     return { fullMat, lod1Mat, normalMap };
   };
 
-  const stone = buildFacade('stone', true);
-  const basalt = buildFacade('basalt', true);
-  const plaster = buildFacade('plaster', true);
-  const hospital = buildFacade('hospital', false);
+  const stone = buildFacade('stone', true, 1);
+  const basalt = buildFacade('basalt', true, 2);
+  const plaster = buildFacade('plaster', true, 3);
+  const hospital = buildFacade('hospital', false, 0);
 
   const lod2Silhouette = new THREE.MeshLambertMaterial({ color: 0xb99c74 });
 

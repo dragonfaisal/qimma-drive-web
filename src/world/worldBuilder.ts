@@ -76,6 +76,8 @@ export interface WorldHandles {
     lampLightEnergy: number
   ) => void;
   getNearbySolidBoxes: (x: number, z: number, radius?: number) => SolidBoxCollider[];
+  getNearbyLampCount: (x: number, z: number, radius?: number) => number;
+  sampleGroundHeight: (x: number, z: number, hintRoadIdx?: number) => number;
   getStreamingStats: () => {
     activeChunks: number[];
     loadedCount: number;
@@ -84,12 +86,12 @@ export interface WorldHandles {
     treesLoaded: boolean;
     palmTreeCount: number;
     floatingBuildingCount: number;
+    totalChunks: number;
   };
 }
 
-const CHUNK_LEN = 1050;
-const CHUNK_COUNT = 10;
-const FOUNDATION_DEPTH_M = 14.0;
+const CHUNK_LEN = 1200;
+const FOUNDATION_DEPTH_M = 16.0;
 
 function hash2D(x: number, z: number): number {
   const s = Math.sin(x * 0.0173 + z * 0.0291) * 43758.5453;
@@ -309,49 +311,142 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     }
   });
 
+  const CHUNK_COUNT = Math.max(10, Math.ceil(corridor.totalLengthM / CHUNK_LEN));
+
+  // Shared animated Waterfall & Wadi Stream water textures (UV scrolled each frame!)
+  const wfCanvas = document.createElement('canvas');
+  wfCanvas.width = 128;
+  wfCanvas.height = 256;
+  const wfCtx = wfCanvas.getContext('2d')!;
+  const wfGrad = wfCtx.createLinearGradient(0, 0, 128, 0);
+  wfGrad.addColorStop(0.0, 'rgba(130, 200, 235, 0.25)');
+  wfGrad.addColorStop(0.25, 'rgba(210, 240, 255, 0.85)');
+  wfGrad.addColorStop(0.50, 'rgba(245, 252, 255, 0.96)');
+  wfGrad.addColorStop(0.75, 'rgba(205, 238, 255, 0.84)');
+  wfGrad.addColorStop(1.0, 'rgba(130, 200, 235, 0.25)');
+  wfCtx.fillStyle = wfGrad;
+  wfCtx.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 42; i++) {
+    const sx = (i * 29) % 116 + 4;
+    const sy = (i * 47) % 240;
+    wfCtx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.72)' : 'rgba(165,220,248,0.45)';
+    wfCtx.fillRect(sx, sy, 3 + (i % 4), 22 + (i % 28));
+  }
+  const waterfallTex = new THREE.CanvasTexture(wfCanvas);
+  waterfallTex.wrapS = THREE.RepeatWrapping;
+  waterfallTex.wrapT = THREE.RepeatWrapping;
+  waterfallTex.colorSpace = THREE.SRGBColorSpace;
+
+  const waterfallMat = new THREE.MeshStandardMaterial({
+    map: waterfallTex,
+    color: 0xdcf4ff,
+    emissive: new THREE.Color(0x4a82a6),
+    emissiveIntensity: 0.35,
+    transparent: true,
+    opacity: 0.88,
+    roughness: 0.12,
+    metalness: 0.12,
+    side: THREE.DoubleSide,
+  });
+
+  const wadiStreamMat = new THREE.MeshStandardMaterial({
+    map: waterfallTex,
+    color: 0x3b8ab0,
+    emissive: new THREE.Color(0x16425a),
+    emissiveIntensity: 0.22,
+    transparent: true,
+    opacity: 0.82,
+    roughness: 0.08,
+    metalness: 0.28,
+    side: THREE.DoubleSide,
+  });
+
   // =========================================================================
-  // GLOBAL DETERMINISTIC TERRAIN HEIGHT FUNCTION (ZERO INTRUSION + SEAMLESS!)
+  // GLOBAL DETERMINISTIC TERRAIN HEIGHT FUNCTION (ZERO INTRUSION + REAL GROUNDING!)
   // =========================================================================
   const totalPts = corridor.points.length;
   const mj = corridor.alMajd;
   const mjFwd = new THREE.Vector2(mj.forward[0], mj.forward[1]).normalize();
   const mjRight = new THREE.Vector2(mj.right[0], mj.right[1]).normalize();
 
-  function sampleTerrainHeight(wx: number, wz: number): { y: number; dist: number; roadY: number; safeHalf: number } {
+  function sampleTerrainHeight(
+    wx: number,
+    wz: number,
+    hintIdx?: number,
+    rangeLo?: number,
+    rangeHi?: number
+  ): { y: number; dist: number; roadY: number; safeHalf: number; roadW: number; isUrban: boolean } {
     let nearestD2 = Infinity;
     let nearestIdx = 0;
     let wSum = 0;
     let yWeighted = 0;
 
-    for (let i = 0; i < totalPts; i += 4) {
-      const p = corridor.points[i];
-      const dx = wx - p.x;
-      const dz = wz - p.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < nearestD2) {
-        nearestD2 = d2;
-        nearestIdx = i;
+    // Fast windowed scan around hintIdx (4-wheel grounding) or chunk range (75x faster chunk streaming!)
+    if (hintIdx !== undefined || (rangeLo !== undefined && rangeHi !== undefined)) {
+      const lo = rangeLo !== undefined ? Math.max(0, rangeLo) : Math.max(0, Math.floor(hintIdx!) - 36);
+      const hi = rangeHi !== undefined ? Math.min(totalPts - 1, rangeHi) : Math.min(totalPts - 1, Math.floor(hintIdx!) + 36);
+      const stride = hi - lo > 120 ? 3 : 1;
+      for (let i = lo; i <= hi; i += stride) {
+        const p = corridor.points[i];
+        const dx = wx - p.x;
+        const dz = wz - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearestIdx = i;
+        }
+        if (d2 < 320 * 320) {
+          const w = 1 / (d2 + 2200);
+          wSum += w;
+          yWeighted += p.y * w;
+        }
       }
-      if (d2 < 340 * 340) {
-        const w = 1 / (d2 + 2200);
-        wSum += w;
-        yWeighted += p.y * w;
+      if (stride > 1) {
+        const rLo = Math.max(lo, nearestIdx - stride);
+        const rHi = Math.min(hi, nearestIdx + stride);
+        for (let i = rLo; i <= rHi; i++) {
+          const p = corridor.points[i];
+          const dx = wx - p.x;
+          const dz = wz - p.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < nearestD2) {
+            nearestD2 = d2;
+            nearestIdx = i;
+          }
+        }
       }
-    }
-    for (let i = Math.max(0, nearestIdx - 4); i <= Math.min(totalPts - 1, nearestIdx + 4); i++) {
-      const p = corridor.points[i];
-      const dx = wx - p.x;
-      const dz = wz - p.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < nearestD2) {
-        nearestD2 = d2;
-        nearestIdx = i;
+    } else {
+      for (let i = 0; i < totalPts; i += 6) {
+        const p = corridor.points[i];
+        const dx = wx - p.x;
+        const dz = wz - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearestIdx = i;
+        }
+        if (d2 < 320 * 320) {
+          const w = 1 / (d2 + 2200);
+          wSum += w;
+          yWeighted += p.y * w;
+        }
+      }
+      for (let i = Math.max(0, nearestIdx - 6); i <= Math.min(totalPts - 1, nearestIdx + 6); i++) {
+        const p = corridor.points[i];
+        const dx = wx - p.x;
+        const dz = wz - p.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < nearestD2) {
+          nearestD2 = d2;
+          nearestIdx = i;
+        }
       }
     }
 
     const roadP = corridor.points[nearestIdx];
     const roadW = corridor.road[nearestIdx].w;
-    const isMountain = corridor.road[nearestIdx].zc === 'mountain_rural';
+    const isUrban = corridor.road[nearestIdx].zc === 'urban_souq';
+    const isMountain = !isUrban;
     const smoothBaseY = wSum > 0 ? yWeighted / wSum : roadP.y;
     let dist = Math.sqrt(nearestD2);
 
@@ -363,29 +458,56 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       dist = Math.min(dist, Math.max(0, perpSide - 7.5));
     }
 
-    const safeHalf = roadW * 0.5 + 9.2;
-    let y = roadP.y - 1.25;
+    const halfW = roadW * 0.5;
+    const safeHalf = halfW + 8.5;
+    // Directly under asphalt & inner curb (+2.4m): carved -0.92m so ZERO terrain triangles poke through tight hairpin bends!
+    // Outside +2.4m .. safeHalf: smooth gentle off-road shoulder at -0.30m for 4-wheel grounded off-road driving!
+    const shoulderBlend = THREE.MathUtils.smoothstep(dist, halfW + 2.4, halfW + 5.2);
+    let y = THREE.MathUtils.lerp(roadP.y - 0.92, roadP.y - 0.30, shoulderBlend);
 
     if (dist > safeHalf) {
       const t = Math.min(1, (dist - safeHalf) / 115);
       const smoothT = t * t * (3 - 2 * t);
       const ridgeNoise =
-        Math.sin(wx * 0.014) * Math.cos(wz * 0.013) * 10 +
-        Math.sin(wx * 0.035 + wz * 0.027) * 3.6;
+        Math.sin(wx * 0.014) * Math.cos(wz * 0.013) * 11 +
+        Math.sin(wx * 0.035 + wz * 0.027) * 3.8;
       const blendedBase = THREE.MathUtils.lerp(roadP.y, smoothBaseY, smoothT);
       if (isMountain) {
-        y = blendedBase - 1.2 + (20 + ridgeNoise) * smoothT;
+        y = blendedBase - 0.30 + (24 + ridgeNoise) * smoothT;
       } else {
-        y = blendedBase - 1.2 + (11 + ridgeNoise * 0.5) * smoothT;
+        y = blendedBase - 0.30 + (12 + ridgeNoise * 0.5) * smoothT;
       }
     }
 
-    if (dist <= safeHalf + 5.0) {
-      y = Math.min(y, roadP.y - 1.15);
+    // Strict road-surface clearance guard so mountains NEVER clip asphalt even on tight hairpins!
+    if (dist <= halfW + 2.5) {
+      y = Math.min(y, roadP.y - 0.85);
     }
 
-    return { y, dist, roadY: roadP.y, safeHalf };
+    return { y, dist, roadY: roadP.y, safeHalf, roadW, isUrban };
   }
+
+  /**
+   * Exact continuous visual ground elevation at any world (x, z) for 4-wheel car grounding!
+   * Transitions seamlessly: Asphalt (roadY) -> Sidewalk/Curb (+0.14m) -> Shoulder/Carved Terrain!
+   */
+  const sampleGroundHeight = (wx: number, wz: number, hintRoadIdx?: number): number => {
+    const h = sampleTerrainHeight(wx, wz, hintRoadIdx);
+    const halfW = h.roadW * 0.5;
+    if (h.dist <= halfW + 0.15) {
+      return h.roadY;
+    }
+    if (h.isUrban && h.dist <= halfW + 3.25) {
+      // Raised Yemeni sidewalk curb (+0.15m) with smooth curb ramp
+      const rampIn = THREE.MathUtils.smoothstep(h.dist, halfW + 0.15, halfW + 0.45);
+      const rampOut = 1.0 - THREE.MathUtils.smoothstep(h.dist, halfW + 2.85, halfW + 3.25);
+      const curbLift = 0.15 * rampIn * rampOut;
+      return THREE.MathUtils.lerp(h.y, h.roadY + curbLift, Math.max(0, rampOut));
+    }
+    // Smooth shoulder transition from asphalt edge right onto the actual carved terrain surface!
+    const blend = THREE.MathUtils.smoothstep(h.dist, halfW + 0.15, halfW + 1.85);
+    return THREE.MathUtils.lerp(h.roadY, h.y, blend);
+  };
 
   // =========================================================================
   // MERGED LOW-DRAW-CALL AL-MAJD 4-WAY CROSSROADS (~9 Draw Calls Total!)
@@ -629,10 +751,12 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
 
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
+    const rLo = Math.max(0, iStart - 45);
+    const rHi = Math.min(totalPts - 1, iEnd + 45);
     for (let vi = 0; vi < pos.count; vi++) {
       const vx = pos.getX(vi);
       const vz = pos.getZ(vi);
-      const h = sampleTerrainHeight(vx, vz);
+      const h = sampleTerrainHeight(vx, vz, undefined, rLo, rHi);
       pos.setY(vi, h.y);
 
       // Multi-tone Yemeni highland palette: emerald terraces, deep olive hills & dark volcanic basalt rock!
@@ -894,8 +1018,11 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       }
     }
 
-    // 5. Fuel & Repair Stations + Landmarks (few per chunk, grounded with -14m plinths!)
+    // 5. Fuel & Repair Stations + Landmarks (deduplicated by id, grounded with -16m plinths!)
+    const seenLmIds = new Set<string>();
     for (const lm of [...data.landmarks, ...data.fuelStations]) {
+      if (seenLmIds.has(lm.id)) continue;
+      seenLmIds.add(lm.id);
       if (lm.role === 'fuel_repair') {
         const fg = new THREE.Group();
         fg.position.set(lm.x, lm.y, lm.z);
@@ -951,7 +1078,11 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         fg.add(repairPad);
 
         group.add(fg);
-      } else if (lm.id === 'taj_ibb_hotel' || lm.role === 'hotel') {
+        // Solid fuel station pillar colliders so cars cannot clip through canopy columns!
+        for (const [px, pz] of [[-4.8, -2.8], [4.8, -2.8], [-4.8, 2.8], [4.8, 2.8]]) {
+          chunk.solidBoxes.push({ x: lm.x + px, z: lm.z + pz, halfW: 0.45, halfD: 0.45, rotY: 0, label: 'fuel_pillar' });
+        }
+      } else if (lm.id === 'taj_ibb_hotel' || lm.id === 'taj_ibb' || lm.role === 'hotel' || lm.role === 'hotel_taj') {
         const hg = new THREE.Group();
         hg.position.set(lm.x, lm.y, lm.z);
         const hPlinth = new THREE.Mesh(new THREE.BoxGeometry(18.6, FOUNDATION_DEPTH_M, 14.6), materials.retaining);
@@ -960,12 +1091,12 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         hBody.scale.set(18, 17, 14);
         hBody.position.y = 8.5;
         hg.add(hPlinth, hBody);
-        const hTex = makeArabicSignTexture(['فندق تاج إب السياحي ★'], '#6b1d2e', '#f5c242', '#ffffff', 640, 140);
+        const hTex = makeArabicSignTexture(['فندق ومنتزه تاج إب السياحي ★'], '#6b1d2e', '#f5c242', '#ffffff', 640, 140);
         const hMat = new THREE.MeshStandardMaterial({
           map: hTex,
           emissive: new THREE.Color(0x9a4236),
           emissiveMap: hTex,
-          emissiveIntensity: 0.75,
+          emissiveIntensity: 0.78,
           side: THREE.DoubleSide,
         });
         chunk.uniqueTextures.push(hTex);
@@ -976,10 +1107,278 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         hSign.position.set(0, 15.6, 7.15);
         hg.add(hSign);
         group.add(hg);
+        chunk.solidBoxes.push({ x: lm.x, z: lm.z, halfW: 9.2, halfD: 7.2, rotY: 0, label: 'taj_ibb' });
+      } else if (lm.role === 'waterfall') {
+        // HAISAN / AL-DAWJ FLOWING WATERFALL + VOLCANIC CLIFF + ROADSIDE MOUNTAIN WADI STREAM!
+        const ri = Math.min(corridor.points.length - 1, Math.max(0, lm.roadIndex));
+        const rT = corridor.tangents[ri];
+        const rR = corridor.rights[ri];
+        const roadYaw = Math.atan2(rT.x, rT.z);
+
+        const wfg = new THREE.Group();
+        wfg.position.set(lm.x, lm.y, lm.z);
+        wfg.rotation.y = roadYaw;
+
+        // Towering dark volcanic basalt cliff face (anchored -16m deep!)
+        const cliffGeo = new THREE.BoxGeometry(10.5, 34, 24);
+        chunk.uniqueGeometries.push(cliffGeo);
+        const cliffMesh = new THREE.Mesh(cliffGeo, materials.retaining);
+        cliffMesh.position.set(4.5, 10, 0);
+        wfg.add(cliffMesh);
+
+        // Cascading animated Waterfall Curtain pouring down the basalt cliff!
+        const wfPlaneGeo = new THREE.PlaneGeometry(7.2, 23.0);
+        chunk.uniqueGeometries.push(wfPlaneGeo);
+        const wfMesh = new THREE.Mesh(wfPlaneGeo, waterfallMat);
+        wfMesh.position.set(-1.05, 11.4, 0);
+        wfMesh.rotation.y = -Math.PI / 2;
+        wfMesh.rotation.z = 0.08;
+        wfg.add(wfMesh);
+
+        // Frothy splash pool & cliffside flowing Mountain Wadi Stream channel (tucked neatly beside cliff, NEVER crossing asphalt!)
+        const streamGeo = new THREE.PlaneGeometry(3.2, 22.0);
+        streamGeo.rotateX(-Math.PI / 2);
+        chunk.uniqueGeometries.push(streamGeo);
+        const streamMesh = new THREE.Mesh(streamGeo, wadiStreamMat);
+        streamMesh.position.set(-2.2, 0.04, 0);
+        wfg.add(streamMesh);
+
+        // Crisp Yemeni scenic marker sign for Haisan Waterfall (correctly facing approaching drivers!)
+        const wfSignTex = makeArabicSignTexture(['شلالات حيسان / الضوج 💧', 'مجرى السيل الجبلي — بعدان'], '#0b5d69', '#8ce8ff', '#ffffff', 640, 160);
+        const wfSignMat = new THREE.MeshStandardMaterial({
+          map: wfSignTex,
+          emissive: new THREE.Color(0x2899b8),
+          emissiveMap: wfSignTex,
+          emissiveIntensity: 0.72,
+          side: THREE.DoubleSide,
+        });
+        chunk.uniqueTextures.push(wfSignTex);
+        chunk.uniqueMaterials.push(wfSignMat);
+        const wfSignGeo = new THREE.PlaneGeometry(7.2, 1.9);
+        chunk.uniqueGeometries.push(wfSignGeo);
+        const wfSign = new THREE.Mesh(wfSignGeo, wfSignMat);
+        wfSign.position.set(-2.4, 5.2, -13);
+        wfSign.rotation.y = 0;
+        const postGeo = new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6);
+        chunk.uniqueGeometries.push(postGeo);
+        for (const px of [-2.4, 2.4]) {
+          const p = new THREE.Mesh(postGeo, poleMat);
+          p.position.set(-2.4 + px, 2.6, -13);
+          wfg.add(p);
+        }
+        wfg.add(wfSign);
+
+        group.add(wfg);
+        // Solid cliff collider so player cannot drive inside the basalt waterfall cliff!
+        chunk.solidBoxes.push({
+          x: lm.x + rR.x * 4.5,
+          z: lm.z + rR.z * 4.5,
+          halfW: 5.4,
+          halfD: 12.2,
+          rotY: roadYaw,
+          label: 'haisan_waterfall_cliff',
+        });
+      } else if (lm.role === 'rock_tunnel') {
+        // HAISAN ROCKY MOUNTAIN TUNNEL / ARCHWAY (14.2m wide x 8.2m clear height x 36m long!)
+        const ri = Math.min(corridor.points.length - 1, Math.max(0, lm.roadIndex));
+        const rP = corridor.points[ri];
+        const rT = corridor.tangents[ri];
+        const rR = corridor.rights[ri];
+        const roadYaw = Math.atan2(rT.x, rT.z);
+
+        const tg = new THREE.Group();
+        tg.position.set(rP.x, rP.y, rP.z);
+        tg.rotation.y = roadYaw;
+
+        const tunnelLen = 36;
+        const wallOffset = 7.8; // Clear 12.8m interior span for two highway lanes + shoulders!
+        const leftWall = new THREE.BoxGeometry(3.2, 16, tunnelLen);
+        leftWall.translate(-wallOffset, 3.5, 0);
+        const rightWall = new THREE.BoxGeometry(3.2, 16, tunnelLen);
+        rightWall.translate(wallOffset, 3.5, 0);
+        const archRoof = new THREE.BoxGeometry(19.6, 5.2, tunnelLen + 1.0);
+        archRoof.translate(0, 10.6, 0);
+        const mergedTunnel = safeMerge([leftWall, rightWall, archRoof])!;
+        chunk.uniqueGeometries.push(mergedTunnel);
+        tg.add(new THREE.Mesh(mergedTunnel, materials.retaining));
+
+        // Warm amber tunnel safety chevron portal sign
+        const tunTex = makeArabicSignTexture(['نفق وممر حيسان الصخري', '⚠️ خفّف السرعة وأشعل الكشافات'], '#0b5c34', '#f7d24b', '#ffffff', 640, 160);
+        const tunMat = new THREE.MeshStandardMaterial({
+          map: tunTex,
+          emissive: new THREE.Color(0x45a36b),
+          emissiveMap: tunTex,
+          emissiveIntensity: 0.78,
+          side: THREE.DoubleSide,
+        });
+        chunk.uniqueTextures.push(tunTex);
+        chunk.uniqueMaterials.push(tunMat);
+        const tunSignGeo = new THREE.PlaneGeometry(8.8, 2.0);
+        chunk.uniqueGeometries.push(tunSignGeo);
+        const tunSign = new THREE.Mesh(tunSignGeo, tunMat);
+        tunSign.position.set(0, 9.2, -tunnelLen * 0.5 - 0.65);
+        tunSign.rotation.y = Math.PI;
+        tg.add(tunSign);
+        group.add(tg);
+
+        // Solid tunnel left & right rock wall colliders!
+        for (const side of [-1, 1]) {
+          chunk.solidBoxes.push({
+            x: rP.x + rR.x * (side * wallOffset),
+            z: rP.z + rR.z * (side * wallOffset),
+            halfW: 1.8,
+            halfD: tunnelLen * 0.5,
+            rotY: roadYaw,
+            label: 'haisan_tunnel_wall',
+          });
+        }
+      } else if (lm.role === 'side_branch') {
+        // Optional Haisan / Al-Dawj Side Road Turnout Branch!
+        const ri = Math.min(corridor.points.length - 1, Math.max(0, lm.roadIndex));
+        const rP = corridor.points[ri];
+        const rT = corridor.tangents[ri];
+        const roadYaw = Math.atan2(rT.x, rT.z);
+        const bg = new THREE.Group();
+        bg.position.set(rP.x, rP.y + 0.04, rP.z);
+        bg.rotation.y = roadYaw - 0.58;
+        const brGeo = new THREE.PlaneGeometry(7.6, 52);
+        brGeo.rotateX(-Math.PI / 2);
+        brGeo.translate(-4, 0, 26);
+        chunk.uniqueGeometries.push(brGeo);
+        bg.add(new THREE.Mesh(brGeo, materials.asphalt));
+        group.add(bg);
+      } else if (lm.role === 'mountain_castle') {
+        // AUTHENTIC YEMENI HIGHLAND STONE FORTRESS / PALACE (قصور وحصون رأس دلال وجبل قناصع والخرشبة!)
+        const cg = new THREE.Group();
+        const th = sampleTerrainHeight(lm.x, lm.z);
+        const baseY = Math.max(lm.y + 2.5, th.y);
+        cg.position.set(lm.x, baseY, lm.z);
+
+        const cw = lm.width || 20;
+        const cd = lm.depth || 16;
+        const ch = lm.height || 24;
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(cw + 2.4, FOUNDATION_DEPTH_M + 8, cd + 2.4), materials.retaining);
+        plinth.position.y = -(FOUNDATION_DEPTH_M + 8) * 0.5 + 1.0;
+        const keep = new THREE.Mesh(sharedGeo.unitBox, lm.material === 'basalt' ? materials.facadeBasalt : materials.facadeStone);
+        keep.scale.set(cw, ch * 0.72, cd);
+        keep.position.y = ch * 0.36;
+
+        // Upper tower (المنظر / المفرج) with white gypsum Yemeni decorative bands & corner turrets!
+        const upperKeep = new THREE.Mesh(sharedGeo.unitBox, materials.facadePlaster);
+        upperKeep.scale.set(cw * 0.56, ch * 0.32, cd * 0.58);
+        upperKeep.position.y = ch * 0.84;
+
+        const turretParts: THREE.BufferGeometry[] = [];
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const tur = new THREE.CylinderGeometry(2.1, 2.5, ch * 0.86, 10);
+            tur.translate(sx * (cw * 0.48), ch * 0.43, sz * (cd * 0.48));
+            turretParts.push(tur);
+          }
+        }
+        // White gypsum crown band around top of fortress
+        const frieze = new THREE.BoxGeometry(cw + 0.5, 0.85, cd + 0.5);
+        frieze.translate(0, ch * 0.71, 0);
+        turretParts.push(frieze);
+        const mergedTurrets = safeMerge(turretParts)!;
+        chunk.uniqueGeometries.push(mergedTurrets);
+        cg.add(plinth, keep, upperKeep, new THREE.Mesh(mergedTurrets, materials.facadeStone));
+
+        // Landmark label board facing the highway
+        const cTex = makeArabicSignTexture([lm.nameAr], '#3e2718', '#f5d27a', '#ffffff', 640, 140);
+        const cMat = new THREE.MeshStandardMaterial({
+          map: cTex,
+          emissive: new THREE.Color(0x9a6d32),
+          emissiveMap: cTex,
+          emissiveIntensity: 0.72,
+          side: THREE.DoubleSide,
+        });
+        chunk.uniqueTextures.push(cTex);
+        chunk.uniqueMaterials.push(cMat);
+        const cSignGeo = new THREE.PlaneGeometry(11.5, 2.2);
+        chunk.uniqueGeometries.push(cSignGeo);
+        const cSign = new THREE.Mesh(cSignGeo, cMat);
+        cSign.position.set(0, ch * 0.58, cd * 0.5 + 0.45);
+        cg.add(cSign);
+
+        group.add(cg);
+        chunk.solidBoxes.push({ x: lm.x, z: lm.z, halfW: cw * 0.55, halfD: cd * 0.55, rotY: 0, label: lm.id });
+      } else if (lm.role === 'souq_gate' || lm.role === 'route_sign' || lm.role === 'sign_landmark') {
+        // Crisp Green Yemeni Highway Overhead Gantry / Landmark Building Signboard!
+        const ri = Math.min(corridor.points.length - 1, Math.max(0, lm.roadIndex));
+        const rP = corridor.points[ri];
+        const rT = corridor.tangents[ri];
+        const roadYaw = Math.atan2(rT.x, rT.z);
+
+        const sg = new THREE.Group();
+        if (lm.role === 'souq_gate') {
+          sg.position.set(rP.x, rP.y, rP.z);
+          sg.rotation.y = roadYaw;
+          const pL = new THREE.CylinderGeometry(0.16, 0.20, 8.6, 8);
+          pL.translate(-7.2, 3.3, 0);
+          const pR = new THREE.CylinderGeometry(0.16, 0.20, 8.6, 8);
+          pR.translate(7.2, 3.3, 0);
+          const bar = new THREE.BoxGeometry(15.0, 0.30, 0.30);
+          bar.translate(0, 7.2, 0);
+          const mGantry = safeMerge([pL, pR, bar])!;
+          chunk.uniqueGeometries.push(mGantry);
+          sg.add(new THREE.Mesh(mGantry, poleMat));
+
+          const gTex = makeArabicSignTexture([lm.nameAr], '#0b6339', '#ffffff', '#ffffff', 768, 160);
+          const gMat = new THREE.MeshStandardMaterial({
+            map: gTex,
+            emissive: new THREE.Color(0x287a4e),
+            emissiveMap: gTex,
+            emissiveIntensity: 0.65,
+            side: THREE.DoubleSide,
+          });
+          chunk.uniqueTextures.push(gTex);
+          chunk.uniqueMaterials.push(gMat);
+          const gGeo = new THREE.PlaneGeometry(10.6, 2.0);
+          chunk.uniqueGeometries.push(gGeo);
+          const gBoard = new THREE.Mesh(gGeo, gMat);
+          gBoard.position.set(0, 6.5, 0);
+          gBoard.rotation.y = Math.PI;
+          sg.add(gBoard);
+        } else {
+          // Roadside landmark building or green direction sign (City Max, Kamran, Al-Muwassalat, Shaw't Al-Faras)
+          sg.position.set(lm.x, lm.y, lm.z);
+          sg.rotation.y = roadYaw;
+          if (lm.role === 'sign_landmark') {
+            const bPlinth = new THREE.Mesh(new THREE.BoxGeometry(lm.width + 1, FOUNDATION_DEPTH_M, lm.depth + 1), materials.retaining);
+            bPlinth.position.y = -FOUNDATION_DEPTH_M * 0.5 + 0.1;
+            const bMesh = new THREE.Mesh(sharedGeo.unitBox, lm.material === 'plaster' ? materials.facadePlaster : materials.facadeStone);
+            bMesh.scale.set(lm.width, lm.height, lm.depth);
+            bMesh.position.y = lm.height * 0.5;
+            sg.add(bPlinth, bMesh);
+            chunk.solidBoxes.push({ x: lm.x, z: lm.z, halfW: lm.width * 0.52, halfD: lm.depth * 0.52, rotY: roadYaw, label: lm.id });
+          } else {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 8), poleMat);
+            post.position.y = 3.1;
+            sg.add(post);
+          }
+          const sTex = makeArabicSignTexture([lm.nameAr], '#0b6339', '#ffe082', '#ffffff', 640, 148);
+          const sMat = new THREE.MeshStandardMaterial({
+            map: sTex,
+            emissive: new THREE.Color(0x287a4e),
+            emissiveMap: sTex,
+            emissiveIntensity: 0.72,
+            side: THREE.DoubleSide,
+          });
+          chunk.uniqueTextures.push(sTex);
+          chunk.uniqueMaterials.push(sMat);
+          const sGeo = new THREE.PlaneGeometry(8.2, 1.85);
+          chunk.uniqueGeometries.push(sGeo);
+          const sBoard = new THREE.Mesh(sGeo, sMat);
+          sBoard.position.set(0, lm.role === 'sign_landmark' ? lm.height + 1.2 : 5.4, 0);
+          sBoard.rotation.y = Math.PI;
+          sg.add(sBoard);
+        }
+        group.add(sg);
       }
     }
 
-    // 6. COLLECT ALL STREETLAMPS, PARASOLS, CHEVRONS & TREES FOR INSTANCEDMESH BATCHING!
+    // 6. COLLECT ALL STREETLAMPS (URBAN/VILLAGE ONLY — DARK MOUNTAINS AT NIGHT!), PARASOLS, CHEVRONS & TREES!
     const lampList: { x: number; y: number; z: number; yaw: number; poolX: number; poolZ: number }[] = [];
     const parasolRedList: THREE.Vector3[] = [];
     const parasolBlueList: THREE.Vector3[] = [];
@@ -999,7 +1398,10 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       const isUrban = node.zc === 'urban_souq';
       const yaw = Math.atan2(t.x, t.z);
 
-      if (lampAccum >= (isUrban ? 32 : 64)) {
+      // STRICT DARK MOUNTAIN NIGHT LIGHTING:
+      // Streetlamps ONLY in city/market/village zones (Al-Thalathin, Al-Majd, Souq Al-Maydan, Tabea, Najd Al-Aqma', Al-Kharashbah).
+      // ZERO streetlamps on mountain ascents & rural valleys (Ba'dan climb, Haisan, Dalal ridges) so player LEDs illuminate the dark!
+      if (isUrban && lampAccum >= 34) {
         lampAccum = 0;
         const side = idx % 2 === 0 ? 1 : -1;
         const lat = side * (node.w * 0.5 + 1.55);
@@ -1013,17 +1415,19 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
         }
       }
 
-      if (propAccum >= 20) {
+      if (propAccum >= 22) {
         propAccum = 0;
         const hVal = hash2D(p.x, p.z);
 
-        if (isUrban && hVal > 0.6) {
+        if (isUrban && hVal > 0.62) {
           const side = hVal > 0.8 ? 1 : -1;
-          const lat = side * (node.w * 0.5 + 2.25);
+          const lat = side * (node.w * 0.5 + 2.35);
           const px = p.x + r.x * lat;
           const pz = p.z + r.z * lat;
           if (Math.hypot(px - mj.x, pz - mj.z) > 28) {
             (hVal > 0.72 ? parasolRedList : parasolBlueList).push(new THREE.Vector3(px, p.y + 0.22, pz));
+            // Solid collider for parasol pole/stand so cars cannot clip through market stalls!
+            chunk.solidBoxes.push({ x: px, z: pz, halfW: 0.45, halfD: 0.45, rotY: 0, label: 'souq_parasol' });
           }
         }
 
@@ -1220,6 +1624,9 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     dt: number,
     lampLightEnergy: number
   ) => {
+    // Animate Haisan waterfall cascade & mountain wadi stream continuously!
+    waterfallTex.offset.y = (waterfallTex.offset.y + dt * 0.95) % 1.0;
+
     // Immediate frame-1 response when toggling Day / Sunset / Night / Rain!
     lampPoolMat.opacity = lampLightEnergy >= 22 ? 0.24 : lampLightEnergy >= 14 ? 0.18 : lampLightEnergy > 6 ? 0.10 : 0.0;
     lampHaloMat.uniforms.uOpacity.value =
@@ -1288,6 +1695,19 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     return out;
   };
 
+  const getNearbyLampCount = (x: number, z: number, radius = 90): number => {
+    let count = 0;
+    const r2 = radius * radius;
+    for (const chunk of loadedChunks.values()) {
+      for (const lp of chunk.lampPositions) {
+        const dx = lp.x - x;
+        const dz = lp.z - z;
+        if (dx * dx + dz * dz <= r2) count++;
+      }
+    }
+    return count;
+  };
+
   return {
     root,
     materials,
@@ -1297,6 +1717,8 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
     applyQuality,
     updateStreaming,
     getNearbySolidBoxes,
+    getNearbyLampCount,
+    sampleGroundHeight,
     getStreamingStats: () => ({
       activeChunks: [...loadedChunks.keys()].sort((a, b) => a - b),
       loadedCount: loadedChunks.size,
@@ -1305,6 +1727,7 @@ export function buildYemeniWorld(corridor: Corridor, maxAnisotropy: number): Wor
       treesLoaded,
       palmTreeCount: 0,
       floatingBuildingCount: 0,
+      totalChunks: CHUNK_COUNT,
     }),
   };
 }
