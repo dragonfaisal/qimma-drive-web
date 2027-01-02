@@ -152,20 +152,9 @@ export function applyCustomizationToVehicle(v: BuiltVehicle, cfg: VehicleCustomC
     if (nm === 'Acc_Rollbar') obj.visible = cfg.accRollbar;
     else if (nm === 'Acc_RoofRack') obj.visible = cfg.accRoofRack;
     else if (nm === 'Acc_SpareTire') obj.visible = cfg.accSpareTire;
-    else if (nm === 'Acc_Bullbar') {
-      obj.visible = cfg.accBullbar;
-      if (!obj.userData._flushFixed) {
-        obj.position.z += 0.68;
-        obj.userData._flushFixed = true;
-      }
-    } else if (nm === 'Acc_TaxiSign') obj.visible = cfg.accTaxiSign;
-    else if (nm === 'Acc_Plate') {
-      obj.visible = true;
-      if (!obj.userData._flushFixed) {
-        obj.position.z += 0.26;
-        obj.userData._flushFixed = true;
-      }
-    }
+    else if (nm === 'Acc_Bullbar') obj.visible = cfg.accBullbar;
+    else if (nm === 'Acc_TaxiSign') obj.visible = cfg.accTaxiSign;
+    else if (nm === 'Acc_Plate') obj.visible = true;
 
     if ((obj as THREE.Mesh).isMesh) {
       const mesh = obj as THREE.Mesh;

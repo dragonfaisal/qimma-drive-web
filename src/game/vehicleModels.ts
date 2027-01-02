@@ -91,36 +91,66 @@ const realGlbRawCache = new Map<string, Promise<THREE.Group | null>>();
 let manifestLoadedPromise: Promise<void> | null = null;
 
 // ============================================================================
-// REAL 3D VEHICLE GLB MAPPING (13 Headless-Blender Sketchfab Models + CC0 Base)
+// REAL 3D VEHICLE GLB MAPPING — STRICTLY THE 13 AUTHENTIC SKETCHFAB MODELS!
+// (Zero duplicates, zero legacy/broken models, exact real-world names & meters)
 // ============================================================================
 export const SKETCHFAB_VEHICLES: VehicleKind[] = [
-  'hilux_new',       // 2026 Toyota Hilux
-  'shas_double',     // Mitsubishi L200 Double Cab
-  'vitara_old',      // 2020 Toyota RAV4 TRD
-  'santafe_new',     // Toyota Fortuner 2021
-  'lc_80_old',       // 2020 Mercedes-Benz G-Class AMG G63
-  'dump_truck',      // 2009 Mercedes-Benz Zetros 1833 4x4
-  'corolla_new',     // Toyota Corolla 2020
-  'corolla_2008',    // Toyota Corolla E170 2017
-  'camry_old',       // 2022 Toyota Camry XV70 Hybrid
-  'sunny_old',       // Toyota Camry V80
-  'elantra_new',     // Hyundai Elantra N (2026)
-  'echo_yaris',      // Hyundai i10 Aura
-  'accent_old',      // Mercedes-Benz Maybach 2022
+  'santafe_new',     // 1. تويوتا فورتشنر 2021 (fortuner_2021.glb)
+  'hilux_new',       // 2. تويوتا هايلكس 2026 (hilux_2026.glb)
+  'shas_double',     // 3. ميتسوبيشي L200 دبل (l200_pickup.glb)
+  'lc_80_old',       // 4. مرسيدس G63 AMG (g63_amg.glb)
+  'vitara_old',      // 5. تويوتا راف فور TRD (rav4_trd.glb)
+  'dump_truck',      // 6. شاحنة مرسيدس Zetros 4x4 (zetros_4x4.glb)
+  'corolla_new',     // 7. تويوتا كورولا 2020 (corolla_2020.glb)
+  'corolla_2008',    // 8. تويوتا كورولا 2017 (corolla_2017.glb)
+  'camry_old',       // 9. تويوتا كامري 2022 هايبرد (camry_xv70.glb)
+  'sunny_old',       // 10. تويوتا كامري V80 (camry_v80.glb)
+  'elantra_new',     // 11. هيونداي إلنترا N 2026 (elantra_2026.glb)
+  'echo_yaris',      // 12. هيونداي i10 / أورا (i10_aura.glb)
+  'accent_old',      // 13. مرسيدس مايباخ 2022 (maybach_2022.glb)
 ];
 
-export const FLAGSHIP_REAL_VEHICLES: VehicleKind[] = [
-  'hilux_new',
-  'shas_double',
-  'santafe_new',
-  'vitara_old',
-  'lc_80_old',
-  'corolla_new',
-  'camry_old',
-  'elantra_new',
-  'dump_truck',
-  'accent_old',
-];
+// Apply authentic Arabic names, subtitles, and exact normalized metric dimensions to the 13 active catalog entries!
+const SKETCHFAB_META_OVERRIDES: Partial<Record<VehicleKind, { nameAr: string; subtitleAr: string; era: 'قديم' | 'متوسط' | 'حديث'; length: number; width: number; height: number; group: '4x4' | 'sedan' }>> = {
+  santafe_new:  { nameAr: 'تويوتا فورتشنر 2021',      subtitleAr: 'SUV عائلي دفع رباعي • V6 / ديزل', era: 'حديث', length: 4.80, width: 2.08, height: 1.82, group: '4x4' },
+  hilux_new:    { nameAr: 'تويوتا هايلكس 2026',       subtitleAr: 'بيك أب غمارتين دفع رباعي • تيربو', era: 'حديث', length: 5.32, width: 2.10, height: 1.87, group: '4x4' },
+  shas_double:  { nameAr: 'ميتسوبيشي L200 دبل',       subtitleAr: 'بيك أب دبل كابين • عزم جبلي قوي', era: 'حديث', length: 5.22, width: 2.13, height: 1.87, group: '4x4' },
+  lc_80_old:    { nameAr: 'مرسيدس G63 AMG',           subtitleAr: 'دفع رباعي فاخر • V8 بيتيربو',     era: 'حديث', length: 4.86, width: 2.15, height: 1.93, group: '4x4' },
+  vitara_old:   { nameAr: 'تويوتا راف فور TRD',       subtitleAr: 'كروس أوفر رياضي • دفع كلي AWD',   era: 'حديث', length: 4.62, width: 2.18, height: 1.78, group: '4x4' },
+  dump_truck:   { nameAr: 'شاحنة مرسيدس Zetros 4x4',  subtitleAr: 'شاحنة جبلية ثقيلة • ديزل 4×4',     era: 'متوسط', length: 6.40, width: 2.32, height: 2.92, group: '4x4' },
+  corolla_new:  { nameAr: 'تويوتا كورولا 2020',       subtitleAr: 'سيدان اقتصادية • ثبات عالٍ',      era: 'حديث', length: 4.66, width: 2.09, height: 1.64, group: 'sedan' },
+  corolla_2008: { nameAr: 'تويوتا كورولا 2017',       subtitleAr: 'سيدان عملية شعبية • E170',        era: 'متوسط', length: 4.64, width: 2.08, height: 1.62, group: 'sedan' },
+  camry_old:    { nameAr: 'تويوتا كامري 2022 هايبرد', subtitleAr: 'سيدان XV70 هجين • قيادة ناعمة',   era: 'حديث', length: 4.88, width: 2.09, height: 1.56, group: 'sedan' },
+  sunny_old:    { nameAr: 'تويوتا كامري V80',         subtitleAr: 'سيدان عصرية • تسارع وثبات',       era: 'حديث', length: 4.90, width: 2.08, height: 1.56, group: 'sedan' },
+  elantra_new:  { nameAr: 'هيونداي إلنترا N 2026',    subtitleAr: 'سيدان رياضية تيربو • N-Line',     era: 'حديث', length: 4.68, width: 2.08, height: 1.54, group: 'sedan' },
+  echo_yaris:   { nameAr: 'هيونداي i10 / أورا',       subtitleAr: 'هاتشباك رشيقة للمدينة والمنعطفات', era: 'حديث', length: 4.02, width: 1.95, height: 1.50, group: 'sedan' },
+  accent_old:   { nameAr: 'مرسيدس مايباخ 2022',       subtitleAr: 'سيدان فارهة S-Class • V8 هادئ',   era: 'حديث', length: 5.38, width: 2.13, height: 1.61, group: 'sedan' },
+};
+
+for (const kind of SKETCHFAB_VEHICLES) {
+  const ov = SKETCHFAB_META_OVERRIDES[kind];
+  const entry = VEHICLE_MAP[kind];
+  if (ov && entry) {
+    entry.nameAr = ov.nameAr;
+    entry.subtitleAr = ov.subtitleAr;
+    entry.era = ov.era;
+    entry.length = ov.length;
+    entry.width = ov.width;
+    entry.height = ov.height;
+  }
+}
+
+export const UNIQUE_GARAGE_CATALOG: VehicleCatalogEntry[] = SKETCHFAB_VEHICLES.map((id) => VEHICLE_MAP[id]);
+
+export function getGarageFilterGroup(kind: VehicleKind): '4x4' | 'sedan' {
+  return SKETCHFAB_META_OVERRIDES[kind]?.group ?? 'sedan';
+}
+
+export function isSketchfabVehicle(kind: string): kind is VehicleKind {
+  return (SKETCHFAB_VEHICLES as string[]).includes(kind);
+}
+
+export const FLAGSHIP_REAL_VEHICLES: VehicleKind[] = [...SKETCHFAB_VEHICLES];
 
 interface RealGlbSpec {
   path: string;     // Relative to ./models/
@@ -130,41 +160,20 @@ interface RealGlbSpec {
 }
 
 const REAL_GLB_CONFIG: Partial<Record<VehicleKind, RealGlbSpec>> = {
-  // === 13 PROCESSED SKETCHFAB REAL MODELS (Headless Blender 4.0 + Meshopt/WebP, forward = -Z -> yaw 0) ===
-  hilux_new:    { path: 'sketchfab/hilux_2026.glb',    lodPath: 'sketchfab/hilux_2026_lod.glb',    yaw: 0, isSketchfab: true },
-  shas_double:  { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
-  hilux_2010:   { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
-  hilux_old:    { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
-  vitara_old:   { path: 'sketchfab/rav4_trd.glb',      lodPath: 'sketchfab/rav4_trd_lod.glb',      yaw: 0, isSketchfab: true },
+  // === STRICTLY THE 13 NORMALIZED SKETCHFAB MODELS (Zero legacy models, zero duplicates!) ===
   santafe_new:  { path: 'sketchfab/fortuner_2021.glb', lodPath: 'sketchfab/fortuner_2021_lod.glb', yaw: 0, isSketchfab: true },
-  police_traffic: { path: 'sketchfab/fortuner_2021.glb', lodPath: 'sketchfab/fortuner_2021_lod.glb', yaw: 0, isSketchfab: true },
-  lc_80_old:    { path: 'sketchfab/g63_amg.glb',       lodPath: 'sketchfab/g63_amg_lod.glb',       yaw: 0, isSketchfab: true },
-  lc70_short:   { path: 'sketchfab/g63_amg.glb',       lodPath: 'sketchfab/g63_amg_lod.glb',       yaw: 0, isSketchfab: true },
+  hilux_new:    { path: 'sketchfab/hilux_2026.glb',    lodPath: 'sketchfab/hilux_2026_lod.glb',    yaw: Math.PI, isSketchfab: true },
+  shas_double:  { path: 'sketchfab/l200_pickup.glb',   lodPath: 'sketchfab/l200_pickup_lod.glb',   yaw: 0, isSketchfab: true },
+  lc_80_old:    { path: 'sketchfab/g63_amg.glb',       lodPath: 'sketchfab/g63_amg_lod.glb',       yaw: Math.PI, isSketchfab: true },
+  vitara_old:   { path: 'sketchfab/rav4_trd.glb',      lodPath: 'sketchfab/rav4_trd_lod.glb',      yaw: 0, isSketchfab: true },
   dump_truck:   { path: 'sketchfab/zetros_4x4.glb',    lodPath: 'sketchfab/zetros_4x4_lod.glb',    yaw: Math.PI, isSketchfab: true },
-  dyna_cargo:   { path: 'sketchfab/zetros_4x4.glb',    lodPath: 'sketchfab/zetros_4x4_lod.glb',    yaw: Math.PI, isSketchfab: true },
   corolla_new:  { path: 'sketchfab/corolla_2020.glb',  lodPath: 'sketchfab/corolla_2020_lod.glb',  yaw: 0, isSketchfab: true },
   corolla_2008: { path: 'sketchfab/corolla_2017.glb',  lodPath: 'sketchfab/corolla_2017_lod.glb',  yaw: 0, isSketchfab: true },
-  corolla_95_taxi: { path: 'sketchfab/corolla_2017.glb', lodPath: 'sketchfab/corolla_2017_lod.glb', yaw: 0, isSketchfab: true },
   camry_old:    { path: 'sketchfab/camry_xv70.glb',    lodPath: 'sketchfab/camry_xv70_lod.glb',    yaw: 0, isSketchfab: true },
   sunny_old:    { path: 'sketchfab/camry_v80.glb',     lodPath: 'sketchfab/camry_v80_lod.glb',     yaw: 0, isSketchfab: true },
   elantra_new:  { path: 'sketchfab/elantra_2026.glb',  lodPath: 'sketchfab/elantra_2026_lod.glb',  yaw: Math.PI, isSketchfab: true },
   echo_yaris:   { path: 'sketchfab/i10_aura.glb',      lodPath: 'sketchfab/i10_aura_lod.glb',      yaw: 0, isSketchfab: true },
   accent_old:   { path: 'sketchfab/maybach_2022.glb',  lodPath: 'sketchfab/maybach_2022_lod.glb',  yaw: Math.PI, isSketchfab: true },
-
-  // === YEMENI SPECIALTY CC0 MODELS (Shas 79, LC300, HiAce Farza, Dabab, Water Tanker) ===
-  shas_new:           { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
-  shas_2000:          { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
-  shas_old:           { path: 'real_vehicles/shas.glb',         yaw: Math.PI },
-  lc_300_new:         { path: 'real_vehicles/landcruiser.glb',  yaw: Math.PI },
-  hiace_2012:         { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
-  hiace_old:          { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
-  voxy_bus:           { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
-  h1_starex:          { path: 'real_vehicles/hiace.glb',        yaw: Math.PI },
-  dabab_suzuki:       { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
-  dabab_damas:        { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
-  dabab_changan:      { path: 'real_vehicles/dabab.glb',        yaw: Math.PI },
-  water_tanker_big:   { path: 'real_vehicles/water_tanker.glb', yaw: Math.PI },
-  water_tanker_small: { path: 'real_vehicles/water_tanker.glb', yaw: Math.PI },
 };
 
 // Shared reusable PBR materials (low shader compilation & GPU state churn!)
@@ -385,16 +394,192 @@ function loadRealGlbRaw(relPath: string): Promise<THREE.Group | null> {
   return p;
 }
 
+/**
+ * Computes robust vehicle body Box3 excluding any Acc_* helper meshes and outlier artifacts
+ * so NO car can ever shrink to microscopic scale or float above ground!
+ */
+export function computeCoreVehicleBox(root: THREE.Object3D): THREE.Box3 {
+  root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const box = new THREE.Box3();
+  const meshBoxes: { b: THREE.Box3; diag: number }[] = [];
+
+  root.traverse((obj) => {
+    if ((obj.name || '').startsWith('Acc_')) return;
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.visible || !mesh.geometry) return;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      if (!mesh.geometry.boundingBox) return;
+      const b = mesh.geometry.boundingBox.clone();
+      const localMat = new THREE.Matrix4().multiplyMatrices(invRoot, mesh.matrixWorld);
+      b.applyMatrix4(localMat);
+      const sz = new THREE.Vector3();
+      b.getSize(sz);
+      const diag = sz.length();
+      if (Number.isFinite(diag) && diag > 0.001) {
+        meshBoxes.push({ b, diag });
+      }
+    }
+  });
+
+  if (meshBoxes.length === 0) {
+    box.setFromObject(root);
+    return box;
+  }
+
+  // Reject any extreme stray outlier mesh (> 4.5x median diagonal when multiple meshes exist)
+  if (meshBoxes.length >= 4) {
+    const sortedDiags = meshBoxes.map((m) => m.diag).sort((a, b) => a - b);
+    const refDiag = Math.max(0.25, sortedDiags[Math.floor(sortedDiags.length * 0.75)]);
+    for (const item of meshBoxes) {
+      if (item.diag <= refDiag * 4.5) {
+        box.union(item.b);
+      }
+    }
+  }
+  if (box.isEmpty()) {
+    for (const item of meshBoxes) box.union(item.b);
+  }
+  return box;
+}
+
+/**
+ * Procedurally attaches the 6 crisp, toggleable Yemeni accessories directly sized & seated flush
+ * to the car's exact normalized (width, height, length) bounding box (ZERO floating or giant bars!).
+ */
+function attachFittedYemeniAccessories(container: THREE.Group, sz: THREE.Vector3, spec: VehicleCatalogEntry): void {
+  const w = sz.x;
+  const h = sz.y;
+  const l = sz.z;
+  const halfL = l * 0.5;
+  const isPickup = spec.id === 'hilux_new' || spec.id === 'shas_double';
+  const isSuv = spec.id === 'santafe_new' || spec.id === 'lc_80_old' || spec.id === 'vitara_old';
+
+  const steelMat = new THREE.MeshStandardMaterial({
+    name: 'Acc_Steel_Mat',
+    color: 0x1a1e24,
+    metalness: 0.78,
+    roughness: 0.34,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({
+    name: 'Acc_SpareTire_Mat',
+    color: 0x15171b,
+    metalness: 0.06,
+    roughness: 0.86,
+  });
+  const taxiMat = new THREE.MeshStandardMaterial({
+    name: 'Acc_TaxiSign_Mat',
+    color: 0xf6c322,
+    emissive: 0xffc824,
+    emissiveIntensity: 1.4,
+    roughness: 0.28,
+  });
+  const plateMat = new THREE.MeshStandardMaterial({
+    name: 'Acc_Plate_Mat',
+    color: 0xf4f4ef,
+    metalness: 0.06,
+    roughness: 0.36,
+  });
+
+  // 1. Acc_Rollbar (pickup bed hoop or sporty rear utility bar)
+  const rollbar = new THREE.Group();
+  rollbar.name = 'Acc_Rollbar';
+  const rbW = w * 0.72;
+  const rbH = isPickup ? h * 0.38 : h * 0.16;
+  const rbZ = isPickup ? l * 0.12 : l * 0.24;
+  const rbBaseY = isPickup ? h * 0.56 : h * 0.80;
+  const postGeo = new THREE.BoxGeometry(0.06, rbH, 0.06);
+  const topGeo = new THREE.BoxGeometry(rbW + 0.06, 0.06, 0.06);
+  const pL = new THREE.Mesh(postGeo, steelMat);
+  pL.position.set(-rbW * 0.5, rbBaseY + rbH * 0.5, rbZ);
+  const pR = new THREE.Mesh(postGeo, steelMat);
+  pR.position.set(rbW * 0.5, rbBaseY + rbH * 0.5, rbZ);
+  const pT = new THREE.Mesh(topGeo, steelMat);
+  pT.position.set(0, rbBaseY + rbH, rbZ);
+  rollbar.add(pL, pR, pT);
+  rollbar.visible = false;
+  container.add(rollbar);
+
+  // 2. Acc_RoofRack (seated flush on roof)
+  const roofRack = new THREE.Group();
+  roofRack.name = 'Acc_RoofRack';
+  const rrW = w * 0.64;
+  const rrLen = l * (isSuv ? 0.36 : 0.24);
+  const rrY = h + 0.035;
+  const rrZ = isSuv ? l * 0.04 : -l * 0.02;
+  const sideBar = new THREE.BoxGeometry(0.045, 0.065, rrLen);
+  const crossBar = new THREE.BoxGeometry(rrW, 0.045, 0.045);
+  const rL = new THREE.Mesh(sideBar, steelMat); rL.position.set(-rrW * 0.5, rrY, rrZ);
+  const rR = new THREE.Mesh(sideBar, steelMat); rR.position.set(rrW * 0.5, rrY, rrZ);
+  const rF = new THREE.Mesh(crossBar, steelMat); rF.position.set(0, rrY, rrZ - rrLen * 0.48);
+  const rB = new THREE.Mesh(crossBar, steelMat); rB.position.set(0, rrY, rrZ + rrLen * 0.48);
+  const rM = new THREE.Mesh(crossBar, steelMat); rM.position.set(0, rrY - 0.015, rrZ);
+  roofRack.add(rL, rR, rF, rB, rM);
+  roofRack.visible = false;
+  container.add(roofRack);
+
+  // 3. Acc_SpareTire (bed-mounted for pickup, tailgate-mounted for SUV/sedan)
+  const spareGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18);
+  const spare = new THREE.Mesh(spareGeo, tireMat);
+  spare.name = 'Acc_SpareTire';
+  if (isPickup) {
+    spare.position.set(0, h * 0.55, l * 0.24);
+  } else {
+    spare.rotation.x = Math.PI * 0.5;
+    spare.position.set(0, h * 0.46, halfL + 0.11);
+  }
+  spare.visible = false;
+  container.add(spare);
+
+  // 4. Acc_Bullbar (seated snugly at front bumper -halfL - 0.05!)
+  const bullbar = new THREE.Group();
+  bullbar.name = 'Acc_Bullbar';
+  const bbW = w * 0.62;
+  const bbZ = -halfL - 0.05;
+  const bbY = h * 0.31;
+  const bbTop = new THREE.Mesh(new THREE.BoxGeometry(bbW, 0.055, 0.055), steelMat);
+  bbTop.position.set(0, bbY + 0.18, bbZ);
+  const bbBot = new THREE.Mesh(new THREE.BoxGeometry(bbW * 0.92, 0.055, 0.055), steelMat);
+  bbBot.position.set(0, bbY - 0.08, bbZ);
+  const bbUpGeo = new THREE.BoxGeometry(0.055, 0.32, 0.12);
+  const bbL = new THREE.Mesh(bbUpGeo, steelMat); bbL.position.set(-bbW * 0.26, bbY + 0.05, bbZ + 0.04);
+  const bbR = new THREE.Mesh(bbUpGeo, steelMat); bbR.position.set(bbW * 0.26, bbY + 0.05, bbZ + 0.04);
+  bullbar.add(bbTop, bbBot, bbL, bbR);
+  bullbar.visible = false;
+  container.add(bullbar);
+
+  // 5. Acc_TaxiSign (glowing roof taxi sign)
+  const taxiSign = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.15, 0.18), taxiMat);
+  taxiSign.name = 'Acc_TaxiSign';
+  taxiSign.position.set(0, h + 0.075, -l * 0.02);
+  taxiSign.visible = false;
+  container.add(taxiSign);
+
+  // 6. Acc_Plate (front & rear plates seated +0.014m proud of exact front/rear bumper -> ZERO z-fighting & ZERO floating!)
+  const plateGroup = new THREE.Group();
+  plateGroup.name = 'Acc_Plate';
+  const plateGeo = new THREE.BoxGeometry(0.44, 0.12, 0.014);
+  const plF = new THREE.Mesh(plateGeo, plateMat);
+  plF.name = 'Acc_Plate';
+  plF.position.set(0, h * 0.24, -halfL - 0.012);
+  const plR = new THREE.Mesh(plateGeo, plateMat);
+  plR.name = 'Acc_Plate';
+  plR.position.set(0, h * 0.31, halfL + 0.012);
+  plateGroup.add(plF, plR);
+  container.add(plateGroup);
+}
+
 function buildFittedRealGlb(
   rawTemplate: THREE.Group,
   spec: VehicleCatalogEntry,
   yaw: number,
-  isSketchfab = false
+  attachAccessories = false
 ): THREE.Group {
   const clone = rawTemplate.clone(true);
   clone.rotation.set(0, yaw, 0);
   clone.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(clone);
+  const box = computeCoreVehicleBox(clone);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
@@ -403,25 +588,19 @@ function buildFittedRealGlb(
   const container = new THREE.Group();
   container.name = `RealGlbFitted_${spec.id}`;
 
-  if (isSketchfab) {
-    // Sketchfab models are already scaled to real-world meters in Blender!
-    // Use PURE UNIFORM scale so spinning Wheel_FL/FR/RL/RR remain 100% circular!
-    const uni = THREE.MathUtils.clamp(spec.length / Math.max(0.2, size.z), 0.72, 1.28);
-    clone.scale.setScalar(uni);
-    clone.position.set(-center.x * uni, -box.min.y * uni, -center.z * uni);
-  } else {
-    const sx = spec.width / Math.max(0.1, size.x);
-    const sy = spec.height / Math.max(0.1, size.y);
-    const sz = spec.length / Math.max(0.1, size.z);
-    const uniScale = Math.min(sz, Math.min(sx * 1.16, sy * 1.24));
-    const fx = THREE.MathUtils.lerp(uniScale, sx, 0.55);
-    const fy = THREE.MathUtils.lerp(uniScale, sy, 0.55);
-    const fz = THREE.MathUtils.lerp(uniScale, sz, 0.85);
-    clone.scale.set(fx, fy, fz);
-    clone.position.set(-center.x * fx, -box.min.y * fy, -center.z * fz);
-  }
+  // Guarantee exact real-world metric length (3.8m .. 6.8m), centered X=0/Z=0, and exact minY = 0.000!
+  const targetLen = THREE.MathUtils.clamp(spec.length, 3.8, 6.8);
+  const curLen = Math.max(0.15, size.z, size.x * 0.45);
+  const uni = targetLen / curLen;
+  clone.scale.setScalar(uni);
+  clone.position.set(-center.x * uni, -box.min.y * uni, -center.z * uni);
   clone.updateMatrixWorld(true);
   container.add(clone);
+
+  if (attachAccessories) {
+    const fittedSize = size.clone().multiplyScalar(uni);
+    attachFittedYemeniAccessories(container, fittedSize, spec);
+  }
   return container;
 }
 
@@ -444,10 +623,9 @@ export function preloadSketchfabVehicles(): Promise<void> {
 }
 
 export function preloadCoreVehicle(): Promise<void> {
-  buildProceduralVehicleData(VEHICLE_MAP.shas_new);
   return Promise.all([
     initCustomVehiclesManifest(),
-    loadRealGlbRaw('real_vehicles/shas.glb'),
+    loadRealGlbRaw('sketchfab/fortuner_2021.glb'),
     loadRealGlbRaw('sketchfab/hilux_2026.glb'),
   ]).then(() => undefined);
 }
@@ -1006,7 +1184,7 @@ export function createVehicleInstance(
     // 2. Real Headless-Blender Sketchfab GLB (<= 55K Player / <= 18K Traffic LOD) or CC0 Yemeni Specialty GLB!
     loadRealGlbRaw(chosenPath).then((rawTpl) => {
       if (!rawTpl || built.isCustomGlb) return;
-      const fitted = buildFittedRealGlb(rawTpl, spec, cfgEntry.yaw, Boolean(cfgEntry.isSketchfab));
+      const fitted = buildFittedRealGlb(rawTpl, spec, cfgEntry.yaw, Boolean(cfgEntry.isSketchfab && isPlayer));
       mountRealGlbIntoSlot(fitted, false);
     });
   }

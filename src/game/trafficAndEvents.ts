@@ -4,7 +4,7 @@ import {
   BuiltVehicle,
   createVehicleInstance,
   createWarningTriangle,
-  VEHICLE_CATALOG,
+  SKETCHFAB_VEHICLES,
   VEHICLE_MAP,
   VehicleKind,
 } from './vehicleModels';
@@ -42,11 +42,13 @@ interface StaticEvent {
   bannerAr: string;
 }
 
-// Weighted Yemeni Ibb street traffic table across all 34 authentic models
+// Weighted street traffic table strictly using the 13 authentic Sketchfab _lod.glb vehicles (ZERO legacy models!)
 const WEIGHTED_POOL: VehicleKind[] = [];
-for (const entry of VEHICLE_CATALOG) {
-  for (let i = 0; i < entry.trafficWeight; i++) {
-    WEIGHTED_POOL.push(entry.id);
+for (const kind of SKETCHFAB_VEHICLES) {
+  const entry = VEHICLE_MAP[kind];
+  const w = Math.max(1, entry?.trafficWeight ?? 2);
+  for (let i = 0; i < w; i++) {
+    WEIGHTED_POOL.push(kind);
   }
 }
 
@@ -242,9 +244,9 @@ export class TrafficAndEvents {
     const weddingStart = Math.min(n - 40, startBase + 62 + Math.floor(Math.random() * 44));
     this.weddingStartIdx = weddingStart;
     const weddingChoices: VehicleKind[][] = [
-      ['shas_new', 'lc_300_new', 'corolla_new'],
-      ['shas_2000', 'hilux_new', 'camry_old'],
-      ['lc70_short', 'shas_new', 'elantra_new'],
+      ['santafe_new', 'lc_80_old', 'corolla_new'],
+      ['hilux_new', 'shas_double', 'camry_old'],
+      ['accent_old', 'santafe_new', 'elantra_new'],
     ];
     const weddingKinds = weddingChoices[Math.floor(Math.random() * weddingChoices.length)];
 
@@ -283,7 +285,7 @@ export class TrafficAndEvents {
     const b1 = Math.min(n - 25, startBase + 54 + Math.floor(Math.random() * 48));
     const b2 = Math.min(n - 25, Math.floor(n * (0.36 + Math.random() * 0.22)));
     this.breakdownIndices = [b1, b2];
-    const breakdownPool: VehicleKind[] = ['sunny_old', 'corolla_95_taxi', 'dabab_suzuki', 'hilux_old', 'hiace_old'];
+    const breakdownPool: VehicleKind[] = ['sunny_old', 'corolla_2008', 'echo_yaris', 'vitara_old', 'shas_double'];
 
     this.breakdownIndices.forEach((bi) => {
       const sample = this.corridor.sampleAtIndex(bi);
@@ -356,15 +358,15 @@ export class TrafficAndEvents {
     this.placeAgent(ag);
   }
 
-  /** Clean spacious multi-vehicle Yemeni street view (>= 45m same-lane spacing, zero crowding!) */
+  /** Clean spacious multi-vehicle Sketchfab street view (>= 45m same-lane spacing, zero crowding!) */
   stageLiveTrafficShowcase(player: PlayerController): void {
     const lineup: { kind: VehicleKind; offsetM: number; lat: number; dir: 1 | -1 }[] = [
-      { kind: 'hiace_2012', offsetM: 20, lat: -2.18, dir: -1 },
-      { kind: 'dabab_damas', offsetM: 28, lat: 2.18, dir: 1 },
-      { kind: 'corolla_95_taxi', offsetM: 68, lat: -2.18, dir: -1 },
+      { kind: 'corolla_new', offsetM: 20, lat: -2.18, dir: -1 },
+      { kind: 'lc_80_old', offsetM: 28, lat: 2.18, dir: 1 },
+      { kind: 'camry_old', offsetM: 68, lat: -2.18, dir: -1 },
       { kind: 'hilux_new', offsetM: 78, lat: 2.18, dir: 1 },
-      { kind: 'water_tanker_small', offsetM: 118, lat: -2.18, dir: -1 },
-      { kind: 'ambulance_ye', offsetM: 128, lat: 2.18, dir: 1 },
+      { kind: 'dump_truck', offsetM: 118, lat: -2.18, dir: -1 },
+      { kind: 'elantra_new', offsetM: 128, lat: 2.18, dir: 1 },
     ];
     lineup.forEach((slot, i) => {
       const ag = this.agents[i];

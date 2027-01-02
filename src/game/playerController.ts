@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Corridor, RoadProjection } from '../world/corridor';
 import { SolidBoxCollider } from '../world/worldBuilder';
-import { BuiltVehicle, createVehicleInstance, VEHICLE_MAP, VehicleKind } from './vehicleModels';
+import { BuiltVehicle, createVehicleInstance, isSketchfabVehicle, VEHICLE_MAP, VehicleKind } from './vehicleModels';
 import { ControlState } from './controls';
 import { VehicleEffectsManager } from './vehicleEffects';
 import { applyCustomizationToVehicle, loadVehicleCustomization } from './vehicleCustomization';
@@ -128,8 +128,8 @@ export class PlayerController {
   onSpecialChange?: (active: boolean, ability: string) => void;
   onAirBrake?: () => void;
 
-  constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'shas_new') {
-    const validKind: VehicleKind = VEHICLE_MAP[initialKind] ? initialKind : 'shas_new';
+  constructor(private corridor: Corridor, canvas: HTMLCanvasElement, initialKind: VehicleKind = 'santafe_new') {
+    const validKind: VehicleKind = isSketchfabVehicle(initialKind) ? initialKind : 'santafe_new';
     this.vehicle = createVehicleInstance(validKind, null, true, false);
     this.applySavedCustomization();
 
@@ -230,7 +230,7 @@ export class PlayerController {
 
   /** Instant Garage Swap: switches player to any of the 34 Yemeni vehicles & adapts camera + physics + special ability! */
   setVehicle(kind: VehicleKind, scene: THREE.Scene): BuiltVehicle {
-    const targetKind: VehicleKind = VEHICLE_MAP[kind] ? kind : 'shas_new';
+    const targetKind: VehicleKind = isSketchfabVehicle(kind) ? kind : 'santafe_new';
     const oldRoot = this.vehicle.root;
     scene.remove(oldRoot);
 

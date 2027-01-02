@@ -122,7 +122,7 @@ export class MultiplayerClient {
   ): RemotePeer {
     let peer = this.peers.get(id);
     if (!peer) {
-      const vehicle = createVehicleInstance('shas_new', 0xf3f5f8, false, false);
+      const vehicle = createVehicleInstance('hilux_new', 0xf3f5f8, false, true);
       // Clean Arabic friend tag above friend's Shas
       const tex = makeArabicSignTexture([name], '#0d3b26', '#6ee8a8', '#ffffff', 440, 88);
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));

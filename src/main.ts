@@ -11,17 +11,19 @@ import {
   createVehicleInstance,
   FLAGSHIP_REAL_VEHICLES,
   getCatalogByCategory,
+  getGarageFilterGroup,
   getLoadedVehicleModels,
+  isSketchfabVehicle,
   preloadAllRealVehicles,
   preloadCoreVehicle,
   preloadSketchfabVehicles,
   preloadTrafficVehicles,
   setVehicleContactShadowTexture,
   SKETCHFAB_VEHICLES,
+  UNIQUE_GARAGE_CATALOG,
   VEHICLE_CATALOG,
   VEHICLE_MAP,
   VehicleAuditResult,
-  VehicleCategory,
   VehicleKind,
 } from './game/vehicleModels';
 import { CameraMode, PlayerController } from './game/playerController';
@@ -31,7 +33,7 @@ import { RealAudioEngine } from './game/audio';
 import { MultiTouchControls } from './game/controls';
 import { MultiplayerClient } from './game/multiplayer';
 import { VehicleEffectsManager } from './game/vehicleEffects';
-import { GarageShowroom3D } from './game/garageShowroom';
+import { GarageShowroom3D, ShowroomScreenMetrics } from './game/garageShowroom';
 import { ZeroGlitchCockpitPass } from './game/cockpitPass';
 import {
   GlassTint,
@@ -132,8 +134,12 @@ preloadCoreVehicle().finally(() => {
 
 let initialVehicle: VehicleKind = 'santafe_new';
 try {
-  const savedCar = localStorage.getItem('qimmadrive_vehicle') as VehicleKind | null;
-  if (savedCar && savedCar in VEHICLE_MAP) initialVehicle = savedCar;
+  const savedCar = localStorage.getItem('qimmadrive_vehicle');
+  if (savedCar && isSketchfabVehicle(savedCar)) {
+    initialVehicle = savedCar;
+  } else {
+    localStorage.setItem('qimmadrive_vehicle', initialVehicle);
+  }
 } catch {
   // ignore storage restrictions
 }
@@ -217,7 +223,7 @@ applyQualityPreset(currentQuality);
 btnQuality.addEventListener('click', () => {
   audio.unlock();
   const st = world.getStreamingStats();
-  qualityStatsEl.textContent = `القطع النشطة: [${st.activeChunks.join(', ')}] | المفرّغة: ${st.disposedCount} | DPR: ${renderer.getPixelRatio().toFixed(2)} | الأسطول: ${VEHICLE_CATALOG.length} سيارة`;
+  qualityStatsEl.textContent = `القطع النشطة: [${st.activeChunks.join(', ')}] | المفرّغة: ${st.disposedCount} | DPR: ${renderer.getPixelRatio().toFixed(2)} | الأسطول: ${UNIQUE_GARAGE_CATALOG.length} سيارة`;
   qualityModal.classList.remove('hidden');
 });
 document.getElementById('quality-close')!.addEventListener('click', () => qualityModal.classList.add('hidden'));
@@ -261,7 +267,7 @@ for (const b of densityBtns) {
 }
 
 // =========================================================================
-// FULL-SCREEN 3D INTERACTIVE SHOWROOM GARAGE (v9.5-web — LIVE CUSTOMIZATION!)
+// FULL-SCREEN 3D INTERACTIVE SHOWROOM GARAGE (v9.5.1-web — 13 Authentic Sketchfab Cars + Collapsible Drawers!)
 // =========================================================================
 const btnGarage = document.getElementById('btn-garage') as HTMLButtonElement;
 const showroomOverlay = document.getElementById('showroom-overlay')!;
@@ -284,9 +290,25 @@ const srBtnRev = document.getElementById('sr-btn-rev') as HTMLButtonElement;
 const srBtnHorn = document.getElementById('sr-btn-horn') as HTMLButtonElement;
 const srBtnLights = document.getElementById('sr-btn-lights') as HTMLButtonElement;
 const srBtnDrive = document.getElementById('sr-btn-drive') as HTMLButtonElement;
+const srToggleCustom = document.getElementById('sr-toggle-custom') as HTMLButtonElement;
+const srToggleStats = document.getElementById('sr-toggle-stats') as HTMLButtonElement;
+const srCloseCustom = document.getElementById('sr-close-custom') as HTMLButtonElement;
+const srCloseStats = document.getElementById('sr-close-stats') as HTMLButtonElement;
+const srCustomPanel = document.getElementById('sr-custom-panel')!;
+const srStatsPanel = document.getElementById('sr-stats-panel')!;
 const hudLayerEl = document.getElementById('hud')!;
 
-let activeGarageCat: 'sketchfab' | 'all' | VehicleCategory = 'sketchfab';
+let activeGarageCat: 'all' | '4x4' | 'sedan' = 'all';
+
+function setShowroomCustomPanelOpen(open: boolean): void {
+  srCustomPanel.classList.toggle('hidden', !open);
+  srToggleCustom.classList.toggle('is-open', open);
+}
+
+function setShowroomStatsPanelOpen(open: boolean): void {
+  srStatsPanel.classList.toggle('hidden', !open);
+  srToggleStats.classList.toggle('is-open', open);
+}
 
 function syncCockpitHoodColor(): void {
   const spec = player.vehicle.spec;
@@ -296,7 +318,8 @@ function syncCockpitHoodColor(): void {
 syncCockpitHoodColor();
 
 function selectPlayerVehicle(kind: VehicleKind): void {
-  player.setVehicle(kind, scene);
+  const safeKind: VehicleKind = isSketchfabVehicle(kind) ? kind : 'santafe_new';
+  player.setVehicle(safeKind, scene);
   syncCockpitHoodColor();
   audio.setVehicleAudio(
     player.vehicle.spec.engineBank,
@@ -306,7 +329,7 @@ function selectPlayerVehicle(kind: VehicleKind): void {
   );
   syncSpecialButton();
   try {
-    localStorage.setItem('qimmadrive_vehicle', kind);
+    localStorage.setItem('qimmadrive_vehicle', safeKind);
   } catch {
     // ignore
   }
@@ -362,11 +385,9 @@ function syncShowroomCustomizationUI(kind: VehicleKind, cfg: VehicleCustomConfig
 
 function renderShowroomStrip(): void {
   const items =
-    activeGarageCat === 'sketchfab'
-      ? SKETCHFAB_VEHICLES.map((id) => VEHICLE_MAP[id])
-      : activeGarageCat === 'all'
-        ? VEHICLE_CATALOG
-        : getCatalogByCategory(activeGarageCat);
+    activeGarageCat === 'all'
+      ? UNIQUE_GARAGE_CATALOG
+      : UNIQUE_GARAGE_CATALOG.filter((item) => getGarageFilterGroup(item.id) === activeGarageCat);
   const selected = showroom.getKind();
 
   garageBody.innerHTML = '';
@@ -377,7 +398,7 @@ function renderShowroomStrip(): void {
     chip.className = 'sr-car-chip' + (item.id === selected ? ' is-selected' : '');
     chip.innerHTML = `
       <span class="sr-chip-name">${item.nameAr}</span>
-      <span class="sr-chip-meta"><span>${item.era}</span><span>${item.physics.maxSpeedKmh} كم/س</span></span>
+      <span class="sr-chip-meta"><span>${item.engineLabelAr}</span><span>${item.physics.maxSpeedKmh} كم/س</span></span>
     `;
     chip.addEventListener('click', () => {
       audio.unlock();
@@ -391,8 +412,12 @@ function renderShowroomStrip(): void {
 }
 
 function openShowroomGarage(kind?: VehicleKind): void {
-  const target = kind && kind in VEHICLE_MAP ? kind : player.vehicle.kind;
+  const rawTarget = kind ?? player.vehicle.kind;
+  const target: VehicleKind = isSketchfabVehicle(rawTarget) ? rawTarget : 'santafe_new';
   const cfg = showroom.open(target);
+  // Both side drawers start CLOSED by default so the 3D car occupies ~70% of the screen cleanly!
+  setShowroomCustomPanelOpen(false);
+  setShowroomStatsPanelOpen(false);
   hudLayerEl.classList.add('hidden');
   showroomOverlay.classList.remove('hidden');
   syncShowroomCustomizationUI(target, cfg);
@@ -402,6 +427,8 @@ function openShowroomGarage(kind?: VehicleKind): void {
 function closeShowroomGarage(applySelection: boolean): void {
   const chosenKind = showroom.getKind();
   showroom.close();
+  setShowroomCustomPanelOpen(false);
+  setShowroomStatsPanelOpen(false);
   showroomOverlay.classList.add('hidden');
   hudLayerEl.classList.remove('hidden');
   if (applySelection) {
@@ -424,10 +451,19 @@ srBtnDrive.addEventListener('click', () => {
   closeShowroomGarage(true);
 });
 
+srToggleCustom.addEventListener('click', () => {
+  setShowroomCustomPanelOpen(srCustomPanel.classList.contains('hidden'));
+});
+srCloseCustom.addEventListener('click', () => setShowroomCustomPanelOpen(false));
+srToggleStats.addEventListener('click', () => {
+  setShowroomStatsPanelOpen(srStatsPanel.classList.contains('hidden'));
+});
+srCloseStats.addEventListener('click', () => setShowroomStatsPanelOpen(false));
+
 for (const tab of garageTabBtns) {
   tab.addEventListener('click', () => {
-    const val = tab.dataset.cat || 'sketchfab';
-    activeGarageCat = val === 'sketchfab' ? 'sketchfab' : val === 'all' ? 'all' : (Number(val) as VehicleCategory);
+    const val = tab.dataset.cat || 'all';
+    activeGarageCat = val === '4x4' ? '4x4' : val === 'sedan' ? 'sedan' : 'all';
     for (const t of garageTabBtns) t.classList.toggle('is-active', t === tab);
     renderShowroomStrip();
   });
@@ -1031,8 +1067,7 @@ function populateLineupMode(mode: LineupMode): void {
     camLook = [0, 521.3, 0.5];
     fov = 42;
   } else if (mode === 'rear') {
-    // Rear 3/4 closeup showcase: back row = HiAce, Small Tanker, Big Tanker | front row = Shas 79, Damas, Corolla Taxi!
-    kinds = ['hiace_2012', 'water_tanker_small', 'water_tanker_big', 'shas_new', 'dabab_damas', 'corolla_95_taxi'];
+    kinds = ['santafe_new', 'hilux_new', 'lc_80_old', 'dump_truck', 'camry_old', 'accent_old'];
     isRear = true;
     cols = 3;
     xStep = 6.4;
@@ -1041,8 +1076,7 @@ function populateLineupMode(mode: LineupMode): void {
     camLook = [0, 521.2, 0.5];
     fov = 41;
   } else {
-    // front6: Core 6 iconic Yemeni vehicles close-up front 3/4!
-    kinds = ['shas_new', 'hilux_new', 'hiace_2012', 'dabab_damas', 'corolla_95_taxi', 'water_tanker_small'];
+    kinds = ['santafe_new', 'hilux_new', 'shas_double', 'lc_80_old', 'camry_old', 'corolla_new'];
     cols = 3;
     xStep = 5.6;
     zStep = 8.4;
@@ -1079,8 +1113,8 @@ function populateLineupMode(mode: LineupMode): void {
 }
 
 function buildAll34ForAudit(): BuiltVehicle[] {
-  if (allBuiltAuditVehicles.length === ALL_VEHICLE_KINDS.length) return allBuiltAuditVehicles;
-  allBuiltAuditVehicles = ALL_VEHICLE_KINDS.map((kind) => createVehicleInstance(kind, null, false, false));
+  if (allBuiltAuditVehicles.length === SKETCHFAB_VEHICLES.length) return allBuiltAuditVehicles;
+  allBuiltAuditVehicles = SKETCHFAB_VEHICLES.map((kind) => createVehicleInstance(kind, null, false, false));
   return allBuiltAuditVehicles;
 }
 
@@ -1129,13 +1163,18 @@ declare global {
         torqueRating: number;
         driftRating: number;
       }>;
+      getGarageCatalogList: () => Array<{ id: VehicleKind; nameAr: string; group: '4x4' | 'sedan' }>;
       testWheelSteering: () => { leftYaw: number; rightYaw: number; passed: boolean };
       getAudioAudit: () => ReturnType<RealAudioEngine['getAudioAudit']>;
       unlockAudio: () => void;
       openShowroom: (kind?: VehicleKind) => void;
+      selectShowroomVehicle: (kind: VehicleKind) => void;
       closeShowroom: (apply?: boolean) => void;
+      toggleShowroomCustomPanel: (open: boolean) => void;
+      toggleShowroomStatsPanel: (open: boolean) => void;
+      measureShowroomCar: () => ShowroomScreenMetrics | null;
       setShowroomCustomization: (patch: Partial<VehicleCustomConfig>) => VehicleCustomConfig;
-      setShowroomOrbit: (yaw: number, pitch: number, dist: number) => void;
+      setShowroomOrbit: (yaw: number, pitch: number, dist?: number) => void;
       preloadSketchfabVehicles: () => Promise<number>;
       stageTwoSketchfabOnRoad: () => Promise<boolean>;
       getShowroomState: () => { active: boolean; kind: VehicleKind; config: VehicleCustomConfig };
@@ -1206,7 +1245,8 @@ window.__QIMMA__ = {
       playerEngineLabelAr: v.spec.engineLabelAr,
       playerPhysics: v.spec.physics,
       playerAudioSignature: v.spec.audioSignature,
-      fleetCount: VEHICLE_CATALOG.length,
+      fleetCount: UNIQUE_GARAGE_CATALOG.length,
+      uniqueCatalogCount: UNIQUE_GARAGE_CATALOG.length,
       hasEnvironmentReflections: Boolean(scene.environment),
       trafficDensity: pool.density,
       trafficPoolActive: pool.activeCount,
@@ -1434,6 +1474,12 @@ window.__QIMMA__ = {
       torqueRating: c.physics.torqueRating,
       driftRating: c.physics.driftRating,
     })),
+  getGarageCatalogList: () =>
+    UNIQUE_GARAGE_CATALOG.map((c) => ({
+      id: c.id,
+      nameAr: c.nameAr,
+      group: getGarageFilterGroup(c.id),
+    })),
   testWheelSteering: () => {
     const v = player.vehicle;
     v.setWheelTransform(1.2, 0.36);
@@ -1453,14 +1499,27 @@ window.__QIMMA__ = {
     openShowroomGarage(kind ?? player.vehicle.kind);
     showroom.updateAndRender(0.016, renderer);
   },
+  selectShowroomVehicle: (kind: VehicleKind) => {
+    const cfg = showroom.selectVehicle(kind);
+    syncShowroomCustomizationUI(showroom.getKind(), cfg);
+    renderShowroomStrip();
+    showroom.updateAndRender(0.016, renderer);
+  },
   closeShowroom: (apply = false) => closeShowroomGarage(apply),
+  toggleShowroomCustomPanel: (open: boolean) => setShowroomCustomPanelOpen(open),
+  toggleShowroomStatsPanel: (open: boolean) => setShowroomStatsPanelOpen(open),
+  measureShowroomCar: () => {
+    showroom.autoFrameCurrentVehicle();
+    showroom.updateAndRender(0.016, renderer);
+    return showroom.measureScreenBounds(window.innerWidth, window.innerHeight);
+  },
   setShowroomCustomization: (patch: Partial<VehicleCustomConfig>) => {
     const cfg = showroom.updateConfig(patch);
     syncShowroomCustomizationUI(showroom.getKind(), cfg);
     showroom.updateAndRender(0.016, renderer);
     return cfg;
   },
-  setShowroomOrbit: (yaw: number, pitch: number, dist: number) => {
+  setShowroomOrbit: (yaw: number, pitch: number, dist?: number) => {
     showroom.setOrbitAngles(yaw, pitch, dist);
     showroom.updateAndRender(0.016, renderer);
   },
